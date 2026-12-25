@@ -1,4 +1,5 @@
 import '../data/repository.dart';
+import '../wizard/plan_applier.dart' show ProfileKeys;
 import 'roast_engine.dart';
 import 'roast_phrases.dart';
 
@@ -40,6 +41,11 @@ class RoastService {
       level: await level(),
       recentPhraseIds: recent,
       shownToday: shownToday,
+      payday: int.tryParse(await _repo.setting(ProfileKeys.payday) ?? ''),
+      salary: int.tryParse(await _repo.setting(ProfileKeys.salary) ?? ''),
+      totalBalance: computeBalances(await _repo.activeAccounts(), await _repo.allMovements())
+          .values
+          .fold<int>(0, (s, b) => s + b),
     ));
     if (roast == null) return null;
 

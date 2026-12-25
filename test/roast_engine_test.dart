@@ -35,6 +35,9 @@ void main() {
     List<String> recentIds = const [],
     int shownToday = 0,
     DateTime? at,
+    int? payday,
+    int? salary,
+    int? balance,
   }) =>
       pickRoast(
         RoastInput(
@@ -47,6 +50,9 @@ void main() {
           level: level,
           recentPhraseIds: recentIds,
           shownToday: shownToday,
+          payday: payday,
+          salary: salary,
+          totalBalance: balance,
         ),
         random: Random(1),
       );
@@ -115,6 +121,28 @@ void main() {
     });
   });
 
+  group('día de pago', () {
+    test('cuenta los días, también al pasar de mes y en meses cortos', () {
+      expect(daysUntilPayday(30, DateTime(2026, 12, 25)), 5);
+      expect(daysUntilPayday(15, DateTime(2026, 12, 25)), 21); // 15 de enero
+      expect(daysUntilPayday(31, DateTime(2026, 11, 28)), 2); // noviembre tiene 30
+      expect(daysUntilPayday(30, DateTime(2026, 12, 30)), 0);
+      expect(daysUntilPayday(null, DateTime(2026, 12, 30)), isNull);
+    });
+
+    test('avisa si faltan pocos días y queda poca plata', () {
+      // día 15, pago el 20 (faltan 5), nómina 2M → umbral 300k
+      final r = roast(gasto(30000, title: 'Ropa'), payday: 20, salary: 2000000, balance: 120000);
+      expect(r!.phrase.trigger, RoastTrigger.nearPayday);
+      expect(r.text, allOf(contains('5'), contains('\$120.000')));
+    });
+
+    test('no avisa si hay plata suficiente o falta mucho', () {
+      expect(roast(gasto(30000, title: 'Ropa'), payday: 20, salary: 2000000, balance: 900000), isNull);
+      expect(roast(gasto(30000, title: 'Ropa'), payday: 30, salary: 2000000, balance: 50000), isNull);
+    });
+  });
+
   test('celebra una racha de 3+ días sin antojos', () {
     final viejo = gasto(3000, type: ExpenseType.hormiga, date: DateTime(2026, 12, 10));
     final r = roast(gasto(80000, title: 'Mercado'), recent: [viejo]);
@@ -141,7 +169,7 @@ void main() {
   });
 
   test('todas las frases usan marcadores conocidos', () {
-    const conocidos = {'titulo', 'monto', 'categoria', 'n', 'hora', 'proyeccion', 'pct', 'dia', 'dias'};
+    const conocidos = {'titulo', 'monto', 'categoria', 'n', 'hora', 'proyeccion', 'pct', 'dia', 'dias', 'faltan', 'saldo'};
     for (final p in roastPhrases) {
       for (final m in RegExp(r'\{(\w+)\}').allMatches(p.text)) {
         expect(conocidos, contains(m[1]), reason: 'Frase ${p.id}');

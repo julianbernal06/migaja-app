@@ -13,6 +13,8 @@ import 'categories_sheet.dart';
 import 'common.dart';
 import 'movement_form.dart';
 import 'roast_settings_dialog.dart';
+import 'wizard/wizard_screen.dart';
+import '../wizard/plan_applier.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -29,9 +31,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final loading = [accountsProvider, movementsProvider, categoriesProvider, allAccountsProvider, allCategoriesProvider]
-        .map(ref.watch)
-        .toList();
+    final loading = <AsyncValue<Object>>[
+      for (final p in [accountsProvider, movementsProvider, categoriesProvider, budgetsProvider]) ref.watch(p),
+      ref.watch(allAccountsProvider),
+      ref.watch(allCategoriesProvider),
+      ref.watch(settingsProvider),
+    ];
     final error = loading.map((a) => a.error).firstWhere((e) => e != null, orElse: () => null);
     if (error != null) {
       return Scaffold(body: Center(child: Text('Error cargando datos: $error')));
@@ -66,11 +71,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           PopupMenuButton<String>(
             tooltip: 'Más opciones',
             onSelected: (v) => switch (v) {
+              'asistente' => _abrirAsistente(context),
               'presupuesto' => _abrirPresupuesto(context),
               'comentarios' => showDialog<void>(context: context, builder: (_) => const RoastSettingsDialog()),
               _ => null,
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'asistente', child: ListTile(leading: Icon(Icons.auto_awesome), title: Text('Armar presupuesto'))),
               PopupMenuItem(value: 'presupuesto', child: ListTile(leading: Icon(Icons.pie_chart), title: Text('Presupuesto'))),
               PopupMenuItem(value: 'comentarios', child: ListTile(leading: Icon(Icons.emoji_emotions), title: Text('Comentarios graciosos'))),
             ],
@@ -125,7 +132,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
           _ResumenMes(summary: summary),
-          _TarjetaPresupuesto(onTap: () => _abrirPresupuesto(context)),
+          _TarjetaPresupuesto(
+            onTap: () => _abrirPresupuesto(context),
+            onWizard: () => _abrirAsistente(context),
+          ),
           const SizedBox(height: 8),
           SizedBox(height: 130, child: _GraficoTipos(summary: summary)),
           const Padding(
@@ -170,6 +180,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: const Icon(Icons.add, color: Colors.black87),
       ),
     );
+  }
+
+  void _abrirAsistente(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WizardScreen()));
   }
 
   void _abrirPresupuesto(BuildContext context) {
@@ -228,8 +242,9 @@ class _ResumenMes extends StatelessWidget {
 
 /// Resumen del presupuesto del mes; invita a crear uno si no hay.
 class _TarjetaPresupuesto extends ConsumerWidget {
-  const _TarjetaPresupuesto({required this.onTap});
+  const _TarjetaPresupuesto({required this.onTap, required this.onWizard});
   final VoidCallback onTap;
+  final VoidCallback onWizard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -238,6 +253,38 @@ class _TarjetaPresupuesto extends ConsumerWidget {
         .watch(monthBudgetStatusProvider)
         .where((s) => s.budget.expenseType == ExpenseType.hormiga)
         .firstOrNull;
+    final settings = ref.watch(settingsProvider).value ?? const {};
+
+    // Bienvenida: invita al asistente si nunca lo hizo ni lo pospuso.
+    if (!o.hasBudgets && hormiga == null && settings[ProfileKeys.wizardDone] == null) {
+      return Card(
+        margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        color: mint.withValues(alpha: 0.5),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('✨ Arma tu presupuesto en 2 minutos',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              const Text('Te hacemos unas preguntas y armamos topes a tu medida.'),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => ref.read(repositoryProvider).setSetting(ProfileKeys.wizardDone, 'skip'),
+                    child: const Text('Ahora no'),
+                  ),
+                  FilledButton(onPressed: onWizard, child: const Text('Empezar')),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (!o.hasBudgets && hormiga == null) {
       return Card(

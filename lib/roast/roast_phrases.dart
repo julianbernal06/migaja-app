@@ -1,7 +1,7 @@
 /// Frases de los comentarios graciosos.
 ///
 /// Marcadores disponibles: {titulo} {monto} {categoria} {n} {hora}
-/// {proyeccion} {pct} {dia} {dias}.
+/// {proyeccion} {pct} {dia} {dias} {faltan} {saldo}.
 ///
 /// Regla de oro: el chiste es sobre el gasto, nunca sobre el cuerpo,
 /// la familia o la situación económica de la persona.
@@ -10,7 +10,7 @@ library;
 enum RoastLevel { suave, sarcastico, sinPiedad }
 
 /// Qué situación disparó el comentario (en orden de prioridad en el motor).
-enum RoastTrigger { budgetExceeded, budget80, manyToday, lateNight, online, eatingOut, projection, hormiga, goodStreak }
+enum RoastTrigger { budgetExceeded, budget80, nearPayday, manyToday, lateNight, online, eatingOut, projection, hormiga, goodStreak }
 
 class Phrase {
   const Phrase(this.id, this.trigger, this.level, this.text);
@@ -66,6 +66,11 @@ const roastPhrases = <Phrase>[
   Phrase('e1', RoastTrigger.budgetExceeded, _s, 'Te pasaste del presupuesto de {categoria}. No pasa nada, mañana es otro día 💪'),
   Phrase('e2', RoastTrigger.budgetExceeded, _m, 'Te pasaste en {categoria}. Oficialmente estás gastando plata de tu yo del futuro 🔮'),
   Phrase('e3', RoastTrigger.budgetExceeded, _x, 'Presupuesto de {categoria}: reventado 💥. Tu yo del futuro ya está buscando abogado ⚖️'),
+
+  // --- Cerca del día de pago y con poca plata
+  Phrase('q1', RoastTrigger.nearPayday, _s, 'Faltan {faltan} días para el pago y te quedan {saldo}. Con cariño: frena un poquito 🙏'),
+  Phrase('q2', RoastTrigger.nearPayday, _m, 'Faltan {faltan} días para la nómina y te quedan {saldo}. Modo supervivencia: activado 🥫'),
+  Phrase('q3', RoastTrigger.nearPayday, _x, '{faltan} días para el pago, {saldo} en la cuenta y tú comprando {titulo}. Valiente 🫡'),
 
   // --- Proyección anual de antojos
   Phrase('y1', RoastTrigger.projection, _s, 'A este ritmo, tus antojos al año serían {proyeccion}. Solo para que lo sepas 📊'),

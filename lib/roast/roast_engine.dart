@@ -24,7 +24,15 @@ class RoastInput {
     this.level = RoastLevel.sarcastico,
     this.recentPhraseIds = const [],
     this.shownToday = 0,
+    this.payday,
+    this.salary,
+    this.totalBalance,
   });
+
+  /// Día de pago (del asistente), nómina y saldo total actual.
+  final int? payday;
+  final int? salary;
+  final int? totalBalance;
 
   /// El gasto que se acaba de guardar.
   final Movement saved;
@@ -82,6 +90,21 @@ String _hora(DateTime d) {
   return '$h12:$mm ${d.hour < 12 ? 'a. m.' : 'p. m.'}';
 }
 
+/// Días que faltan para el próximo pago (0 = hoy). Si el día de pago no
+/// existe en el mes (ej. 31 en noviembre), se toma el último día.
+int? daysUntilPayday(int? payday, DateTime now) {
+  if (payday == null) return null;
+  final today = DateTime(now.year, now.month, now.day);
+  DateTime payIn(int year, int month) {
+    final last = DateTime(year, month + 1, 0).day;
+    return DateTime(year, month, payday > last ? last : payday);
+  }
+
+  var next = payIn(now.year, now.month);
+  if (next.isBefore(today)) next = payIn(now.year, now.month + 1);
+  return next.difference(today).inDays;
+}
+
 /// Elige el comentario para un gasto recién guardado, o null si no toca.
 Roast? pickRoast(RoastInput i, {Random? random}) {
   final rnd = random ?? Random();
@@ -118,7 +141,19 @@ Roast? pickRoast(RoastInput i, {Random? random}) {
     }
   }
 
-  // 2. Muchos antojos el mismo día.
+  // 2. Cerca del día de pago con poca plata (menos del 15% de la nómina).
+  final faltan = daysUntilPayday(i.payday, i.now);
+  final saldo = i.totalBalance;
+  if (faltan != null && faltan >= 1 && faltan <= 7 && saldo != null) {
+    final umbral = (i.salary ?? 0) > 0 ? i.salary! * 0.15 : 200000;
+    if (saldo < umbral) {
+      triggers.add(RoastTrigger.nearPayday);
+      values['faltan'] = '$faltan';
+      values['saldo'] = formatCop(saldo);
+    }
+  }
+
+  // 3. Muchos antojos el mismo día.
   if (isHormiga) {
     final n = i.monthMovements.where((x) => x.expenseType == ExpenseType.hormiga && _sameDay(x.date, m.date)).length;
     if (n >= 3) {

@@ -57,8 +57,12 @@ void main() {
     await tester.scrollUntilVisible(find.text('Tinto'), 200, scrollable: lista);
     expect(find.text('Tinto'), findsOneWidget);
     expect(find.text('-\$3.500'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Ponle topes a tu mes'), -200, scrollable: lista);
+    await tester.scrollUntilVisible(find.text('Ahora no'), -200, scrollable: lista);
     expect(find.text('\$96.500'), findsOneWidget); // saldo total
+
+    // Posponer el asistente: queda la tarjeta para poner topes a mano
+    await tester.tap(find.text('Ahora no'));
+    await _settle(tester, 'asistente pospuesto');
 
     // Poner tope de antojos desde la pantalla de presupuesto
     await tester.tap(find.text('Ponle topes a tu mes'));
@@ -70,6 +74,75 @@ void main() {
     await _settle(tester, 'tope guardado');
     expect(find.text('\$3.500 / \$10.000'), findsOneWidget);
     expect(find.text('Quedan \$6.500'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  wizardFlow();
+}
+
+void wizardFlow() {
+  testWidgets('asistente: de la bienvenida a un presupuesto aplicado', (tester) async {
+    final db = AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(ProviderScope(overrides: [databaseProvider.overrideWithValue(db)], child: const MyApp()));
+    await _settle(tester, 'inicio');
+    expect(find.text('✨ Arma tu presupuesto en 2 minutos'), findsOneWidget);
+
+    await tester.tap(find.text('Empezar'));
+    await _settle(tester, 'asistente');
+    await tester.tap(find.text('Empezar')); // pantalla de introducción
+    await _settle(tester, 'ingresos');
+
+    // Sin nómina no deja avanzar
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'validación');
+    expect(find.text('Escribe cuánto te llega al mes'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nómina neta mensual'), '2750000');
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'vivienda');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Lo que aportas en la casa'), '900000');
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'estudio');
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'transporte');
+    await tester.tap(find.text('Moto propia'));
+    await _settle(tester, 'moto');
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'otros fijos');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Cuotas de deudas al mes'), '500000');
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'colchón');
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'fugas');
+    await tester.tap(find.text('☕ Antojos diarios'));
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'prioridad');
+    await tester.tap(find.text('Siguiente'));
+    await _settle(tester, 'cuenta');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nombre (ej. Nequi, Bancolombia)'), 'Nequi');
+    await tester.tap(find.text('Ver mi plan'));
+    await _settle(tester, 'plan');
+
+    expect(find.text('Nómina: \$2.750.000'), findsOneWidget);
+    expect(find.text('Aporte a la casa'), findsOneWidget);
+    expect(find.text('Apartado moto · apartar'), findsOneWidget);
+
+    final aplicar = find.text('Aplicar presupuesto');
+    await tester.scrollUntilVisible(aplicar, 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(aplicar);
+    await _settle(tester, 'aplicado');
+
+    // De vuelta en el dashboard: hay presupuesto, cuenta y ya no sale la bienvenida
+    expect(find.text('✨ Arma tu presupuesto en 2 minutos'), findsNothing);
+    expect(find.text('Presupuesto'), findsOneWidget);
+    expect(find.text('Antojos'), findsOneWidget);
+    expect(find.textContaining('Nequi'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(db.close);

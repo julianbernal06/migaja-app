@@ -28,7 +28,21 @@ class FinanceRepository {
     return q.watch();
   }
 
+  /// Ejecuta varias escrituras como una sola (todo o nada).
+  Future<T> transaction<T>(Future<T> Function() action) => _db.transaction(action);
+
   // ---------------------------------------------------------------- Cuentas
+
+  Future<List<Account>> activeAccounts() =>
+      (_db.select(_db.accounts)..where((a) => a.archived.equals(false))).get();
+
+  Future<List<Movement>> allMovements() => _db.select(_db.movements).get();
+
+  /// Cuenta activa con ese nombre (sin importar mayúsculas), si existe.
+  Future<Account?> activeAccountByName(String name) async {
+    final all = await (_db.select(_db.accounts)..where((a) => a.archived.equals(false))).get();
+    return all.where((a) => a.name.toLowerCase() == name.toLowerCase()).firstOrNull;
+  }
 
   Future<int> addAccount(String name, int initialBalance) {
     return _db.into(_db.accounts).insert(
@@ -55,6 +69,15 @@ class FinanceRepository {
   }
 
   // ------------------------------------------------------------- Categorías
+
+  /// Categoría con ese nombre (sin importar mayúsculas), incluso archivada.
+  Future<ExpenseCategory?> categoryByName(String name) async {
+    final all = await _db.select(_db.categories).get();
+    return all.where((c) => c.name.toLowerCase() == name.toLowerCase()).firstOrNull;
+  }
+
+  Future<void> unarchiveCategory(int id) => (_db.update(_db.categories)..where((c) => c.id.equals(id)))
+      .write(const CategoriesCompanion(archived: Value(false)));
 
   Future<int> addCategory(String name, String icon, int color) {
     return _db.into(_db.categories).insert(
