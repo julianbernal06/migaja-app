@@ -1,30 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:isar/isar.dart';
-import 'package:path_provider/path_provider.dart';
 
-import 'dashboard_screen.dart';
-import 'expense.dart';
-import 'expense_provider.dart';
+import 'ui/common.dart';
+import 'ui/dashboard_screen.dart';
 
-void main() async {
-  // Asegura que los widgets nativos estén listos antes de usar directorios locales
-  WidgetsFlutterBinding.ensureInitialized();
-
-  // Ruta del dispositivo para guardar los datos offline
-  final dir = await getApplicationDocumentsDirectory();
-
-  final isar = await Isar.open(
-    [AccountSchema, ExpenseSchema, IncomeSchema],
-    directory: dir.path,
-  );
-
-  runApp(
-    ProviderScope(
-      overrides: [isarProvider.overrideWithValue(isar)],
-      child: const MyApp(),
-    ),
-  );
+void main() {
+  runApp(const ProviderScope(child: MyApp()));
 }
 
 class MyApp extends StatelessWidget {
@@ -33,10 +15,14 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Control de Gastos',
+      title: 'Gastos Hormiga',
       debugShowCheckedModeBanner: false,
+      // Español de Colombia para el calendario y los textos del sistema
+      locale: const Locale('es', 'CO'),
+      supportedLocales: const [Locale('es', 'CO'), Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF98FF98)),
+        colorScheme: ColorScheme.fromSeed(seedColor: mint),
         useMaterial3: true,
       ),
       home: const DashboardScreen(),

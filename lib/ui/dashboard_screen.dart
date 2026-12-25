@@ -1,0 +1,296 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fl_chart/fl_chart.dart';
+
+import '../data/category_style.dart';
+import '../data/database.dart';
+import '../data/repository.dart';
+import '../money.dart';
+import '../providers.dart';
+import 'accounts_sheet.dart';
+import 'categories_sheet.dart';
+import 'common.dart';
+import 'movement_form.dart';
+
+class DashboardScreen extends ConsumerStatefulWidget {
+  const DashboardScreen({super.key});
+
+  @override
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  /// Movimientos deslizados para borrar. Se ocultan de inmediato porque
+  /// `Dismissible` exige que el elemento salga de la lista en el mismo frame,
+  /// y la base de datos avisa del cambio un instante después.
+  final _hidden = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final loading = [accountsProvider, movementsProvider, categoriesProvider, allAccountsProvider, allCategoriesProvider]
+        .map(ref.watch)
+        .toList();
+    final error = loading.map((a) => a.error).firstWhere((e) => e != null, orElse: () => null);
+    if (error != null) {
+      return Scaffold(body: Center(child: Text('Error cargando datos: $error')));
+    }
+    if (loading.any((a) => !a.hasValue)) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final accounts = ref.watch(accountsProvider).requireValue;
+    final balances = ref.watch(balancesProvider);
+    final month = ref.watch(selectedMonthProvider);
+    final monthMovements = ref.watch(monthMovementsProvider).where((m) => !_hidden.contains(m.id)).toList();
+    final summary = MonthSummary.of(monthMovements);
+    final totalBalance = balances.values.fold(0, (sum, b) => sum + b);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Billetera y Gastos', style: TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: mint,
+        centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.category, color: Colors.black87),
+            tooltip: 'Categorías',
+            onPressed: () => showCategoriesManager(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.account_balance_wallet, color: Colors.black87),
+            tooltip: 'Cuentas',
+            onPressed: () => showAccountsManager(context),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            color: mint.withValues(alpha: 0.3),
+            child: Column(
+              children: [
+                const Text('Saldo Total Disponible', style: TextStyle(fontSize: 16)),
+                Text(formatCop(totalBalance), style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final acc in accounts)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: Chip(
+                            backgroundColor: Colors.white,
+                            label: Text('${acc.name}: ${formatCop(balances[acc.id] ?? 0)}'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.chevron_left),
+                tooltip: 'Mes anterior',
+                onPressed: () => ref.read(selectedMonthProvider.notifier).previous(),
+              ),
+              Text('${meses[month.month - 1]} ${month.year}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              IconButton(
+                icon: const Icon(Icons.chevron_right),
+                tooltip: 'Mes siguiente',
+                onPressed: () => ref.read(selectedMonthProvider.notifier).next(),
+              ),
+            ],
+          ),
+          _ResumenMes(summary: summary),
+          const SizedBox(height: 8),
+          SizedBox(height: 130, child: _GraficoTipos(summary: summary)),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Historial', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          Expanded(
+            child: monthMovements.isEmpty
+                ? const Center(child: Text('Sin movimientos este mes', style: TextStyle(color: Colors.grey)))
+                : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 80),
+                    itemCount: monthMovements.length,
+                    itemBuilder: (context, index) {
+                      final m = monthMovements[index];
+                      return Dismissible(
+                        key: ValueKey(m.id),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          color: Colors.red,
+                          child: const Icon(Icons.delete, color: Colors.white),
+                        ),
+                        onDismissed: (_) => _borrarConDeshacer(m),
+                        child: _MovementTile(movement: m, onTap: () => showMovementForm(context, existing: m)),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: mint,
+        tooltip: 'Registrar movimiento',
+        onPressed: () {
+          if (accounts.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Primero crea una cuenta en el ícono de la billetera')),
+            );
+            return;
+          }
+          showMovementForm(context);
+        },
+        child: const Icon(Icons.add, color: Colors.black87),
+      ),
+    );
+  }
+
+  Future<void> _borrarConDeshacer(Movement m) async {
+    setState(() => _hidden.add(m.id));
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(repositoryProvider);
+    final borrado = await repo.deleteMovement(m.id);
+    if (borrado == null) return;
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(borrado.title.isEmpty ? 'Movimiento eliminado' : '"${borrado.title}" eliminado'),
+        action: SnackBarAction(
+          label: 'DESHACER',
+          onPressed: () async {
+            await repo.restoreMovement(borrado);
+            if (mounted) setState(() => _hidden.remove(borrado.id));
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ResumenMes extends StatelessWidget {
+  const _ResumenMes({required this.summary});
+  final MonthSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget dato(String label, int valor, Color color, String detalle) => Expanded(
+          child: Column(
+            children: [
+              Text(label, style: const TextStyle(color: Colors.grey)),
+              Text(formatCop(valor), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+              Text(detalle, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            ],
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          dato('Entró', summary.ingresos, Colors.green.shade700,
+              'Nómina ${formatCop(summary.nomina)} • Extra ${formatCop(summary.extra)}'),
+          dato('Gastado', summary.gastado, Colors.red.shade700, 'Hormiga ${formatCop(summary.hormiga)}'),
+        ],
+      ),
+    );
+  }
+}
+
+class _GraficoTipos extends StatelessWidget {
+  const _GraficoTipos({required this.summary});
+  final MonthSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    if (summary.gastado == 0) return const Center(child: Text('Sin gastos este mes', style: TextStyle(color: Colors.grey)));
+    return PieChart(
+      PieChartData(
+        sectionsSpace: 2,
+        centerSpaceRadius: 28,
+        sections: [
+          if (summary.fijo > 0)
+            PieChartSectionData(value: summary.fijo.toDouble(), color: Colors.blueGrey, title: 'Fijo', radius: 34),
+          if (summary.variable > 0)
+            PieChartSectionData(value: summary.variable.toDouble(), color: Colors.grey, title: 'Var', radius: 34),
+          if (summary.hormiga > 0)
+            PieChartSectionData(value: summary.hormiga.toDouble(), color: mint, title: 'Hormiga', radius: 44),
+        ],
+      ),
+    );
+  }
+}
+
+class _MovementTile extends ConsumerWidget {
+  const _MovementTile({required this.movement, required this.onTap});
+  final Movement movement;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final m = movement;
+    final accounts = ref.watch(allAccountsProvider).value ?? const {};
+    final categories = ref.watch(allCategoriesProvider).value ?? const {};
+    final cuenta = accounts[m.accountId]?.name ?? '?';
+    final fecha = formatDate(m.date);
+
+    switch (m.kind) {
+      case MovementKind.expense:
+        final cat = categories[m.categoryId];
+        final esHormiga = m.expenseType == ExpenseType.hormiga;
+        final color = cat == null ? Colors.blueGrey : Color(cat.color);
+        return ListTile(
+          onTap: onTap,
+          leading: CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.15),
+            child: Icon(cat == null ? Icons.local_offer : iconFor(cat.icon), color: color),
+          ),
+          title: Row(children: [
+            Flexible(child: Text(m.title, overflow: TextOverflow.ellipsis)),
+            if (esHormiga) const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: Icon(Icons.warning_amber_rounded, size: 16, color: Colors.orange),
+            ),
+          ]),
+          subtitle: Text('${cat?.name ?? 'Sin categoría'} • $cuenta • $fecha'),
+          trailing: Text('-${formatCop(m.amount)}',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red)),
+        );
+      case MovementKind.income:
+        final origen = m.incomeKind == IncomeKind.nomina ? 'Nómina' : 'Extra';
+        return ListTile(
+          onTap: onTap,
+          leading: CircleAvatar(
+            backgroundColor: Colors.green.withValues(alpha: 0.15),
+            child: Icon(m.incomeKind == IncomeKind.nomina ? Icons.work : Icons.bolt, color: Colors.green),
+          ),
+          title: Text(m.title.isEmpty ? origen : m.title),
+          subtitle: Text('$origen • $cuenta • $fecha'),
+          trailing: Text('+${formatCop(m.amount)}',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.green.shade700)),
+        );
+      case MovementKind.transfer:
+        final destino = accounts[m.toAccountId]?.name ?? '?';
+        return ListTile(
+          onTap: onTap,
+          leading: const CircleAvatar(child: Icon(Icons.swap_horiz)),
+          title: Text(m.title.isEmpty ? 'Transferencia' : m.title),
+          subtitle: Text('$cuenta → $destino • $fecha'),
+          trailing: Text(formatCop(m.amount), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        );
+    }
+  }
+}
