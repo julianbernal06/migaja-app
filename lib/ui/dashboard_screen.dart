@@ -12,6 +12,7 @@ import 'budget_screen.dart';
 import 'categories_sheet.dart';
 import 'common.dart';
 import 'movement_form.dart';
+import 'review_screen.dart';
 import 'roast_settings_dialog.dart';
 import 'wizard/wizard_screen.dart';
 import '../wizard/plan_applier.dart';
@@ -72,12 +73,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             tooltip: 'Más opciones',
             onSelected: (v) => switch (v) {
               'asistente' => _abrirAsistente(context),
+              'cierre' => _abrirCierre(context, _mesParaCierre()),
               'presupuesto' => _abrirPresupuesto(context),
               'comentarios' => showDialog<void>(context: context, builder: (_) => const RoastSettingsDialog()),
               _ => null,
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'asistente', child: ListTile(leading: Icon(Icons.auto_awesome), title: Text('Armar presupuesto'))),
+              PopupMenuItem(value: 'cierre', child: ListTile(leading: Icon(Icons.fact_check), title: Text('Cierre de mes'))),
               PopupMenuItem(value: 'presupuesto', child: ListTile(leading: Icon(Icons.pie_chart), title: Text('Presupuesto'))),
               PopupMenuItem(value: 'comentarios', child: ListTile(leading: Icon(Icons.emoji_emotions), title: Text('Comentarios graciosos'))),
             ],
@@ -132,6 +135,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
           _ResumenMes(summary: summary),
+          _TarjetaCierre(onOpen: (m) => _abrirCierre(context, m)),
           _TarjetaPresupuesto(
             onTap: () => _abrirPresupuesto(context),
             onWizard: () => _abrirAsistente(context),
@@ -180,6 +184,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: const Icon(Icons.add, color: Colors.black87),
       ),
     );
+  }
+
+  /// Mes que se cierra desde el menú: el que se está viendo si ya pasó,
+  /// o el anterior si se está viendo el mes actual.
+  DateTime _mesParaCierre() {
+    final visto = ref.read(selectedMonthProvider);
+    final now = DateTime.now();
+    final actual = DateTime(now.year, now.month);
+    return visto.isBefore(actual) ? visto : DateTime(actual.year, actual.month - 1);
+  }
+
+  void _abrirCierre(BuildContext context, DateTime month) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(month: month)));
   }
 
   void _abrirAsistente(BuildContext context) {
@@ -235,6 +252,40 @@ class _ResumenMes extends StatelessWidget {
               'Nómina ${formatCop(summary.nomina)} • Extra ${formatCop(summary.extra)}'),
           dato('Gastado', summary.gastado, Colors.red.shade700, 'Hormiga ${formatCop(summary.hormiga)}'),
         ],
+      ),
+    );
+  }
+}
+
+/// Invita a ver el cierre del mes anterior, si tuvo gastos, hay topes y
+/// todavía no se ha visto ni descartado.
+class _TarjetaCierre extends ConsumerWidget {
+  const _TarjetaCierre({required this.onOpen});
+  final ValueChanged<DateTime> onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = DateTime.now();
+    final anterior = DateTime(now.year, now.month - 1);
+    final settings = ref.watch(settingsProvider).value ?? const {};
+    final hayTopes = (ref.watch(budgetsProvider).value ?? const []).isNotEmpty;
+    if (!hayTopes || settings[reviewKey(anterior)] != null) return const SizedBox.shrink();
+    final review = ref.watch(monthReviewProvider(anterior));
+    if (review.summary.gastado == 0) return const SizedBox.shrink();
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      color: Colors.amber.shade50,
+      child: ListTile(
+        leading: const Text('📊', style: TextStyle(fontSize: 26)),
+        title: Text('¿Cómo te fue en ${meses[anterior.month - 1]}?'),
+        subtitle: const Text('Mira tu cierre y ajusta los topes'),
+        onTap: () => onOpen(anterior),
+        trailing: IconButton(
+          icon: const Icon(Icons.close),
+          tooltip: 'Descartar',
+          onPressed: () => ref.read(repositoryProvider).setSetting(reviewKey(anterior), 'skip'),
+        ),
       ),
     );
   }

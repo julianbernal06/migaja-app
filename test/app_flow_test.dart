@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gastos_hormiga/data/database.dart';
+import 'package:gastos_hormiga/data/repository.dart';
 import 'package:gastos_hormiga/main.dart';
 import 'package:gastos_hormiga/providers.dart';
 
@@ -80,6 +81,50 @@ void main() {
   }, timeout: const Timeout(Duration(seconds: 60)));
 
   wizardFlow();
+  reviewFlow();
+}
+
+void reviewFlow() {
+  testWidgets('cierre de mes: tarjeta, sugerencias y aplicar ajustes', (tester) async {
+    final db = AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    // Mes anterior: tope de Ocio $100.000 y se gastaron $110.000 (10% de más)
+    final repo = FinanceRepository(db);
+    final now = DateTime.now();
+    final anterior = DateTime(now.year, now.month - 1, 10);
+    final ocio = await tester.runAsync(() async {
+      final cuenta = await repo.addAccount('Nequi', 500000);
+      final ocio = (await repo.categoryByName('Ocio'))!.id;
+      await repo.setBudget(categoryId: ocio, amount: 100000);
+      await repo.saveMovement(kind: MovementKind.expense, amount: 110000, date: anterior, accountId: cuenta,
+          categoryId: ocio, expenseType: ExpenseType.variable, title: 'Concierto');
+      await repo.setSetting('wizard.done', 'skip');
+      return ocio;
+    });
+
+    await tester.pumpWidget(ProviderScope(overrides: [databaseProvider.overrideWithValue(db)], child: const MyApp()));
+    await _settle(tester, 'inicio');
+    final tarjeta = find.textContaining('¿Cómo te fue en');
+    expect(tarjeta, findsOneWidget);
+
+    await tester.tap(tarjeta);
+    await _settle(tester, 'cierre');
+    expect(find.textContaining('Casi casi'), findsOneWidget);
+    expect(find.text('Ocio: \$100.000 → \$110.000'), findsOneWidget);
+
+    await tester.tap(find.text('Aplicar 1 ajustes'));
+    await _settle(tester, 'ajustes aplicados');
+    expect(find.textContaining('¿Cómo te fue en'), findsNothing); // ya se vio
+
+    final budgets = await tester.runAsync(repo.budgets);
+    expect(budgets!.singleWhere((b) => b.categoryId == ocio).amount, 110000);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }
 
 void wizardFlow() {

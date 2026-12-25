@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/database.dart';
 import 'data/repository.dart';
+import 'review/month_review.dart';
 import 'roast/roast_service.dart';
 
 /// La base de datos del teléfono. Los tests la reemplazan por una en memoria.
@@ -87,6 +88,24 @@ final monthBudgetStatusProvider = Provider<List<BudgetStatus>>((ref) {
 final budgetOverviewProvider = Provider<BudgetOverview>((ref) {
   return BudgetOverview(ref.watch(monthBudgetStatusProvider), ref.watch(selectedMonthProvider), DateTime.now());
 });
+
+// ------------------------------------------------------------ Cierre de mes
+
+/// Análisis de un mes (día 1 del mes) contra los topes actuales.
+final monthReviewProvider = Provider.family<MonthReview, DateTime>((ref, month) {
+  final movements = (ref.watch(movementsProvider).value ?? const <Movement>[])
+      .where((m) => m.date.year == month.year && m.date.month == month.month)
+      .toList();
+  return reviewMonth(
+    month: month,
+    movements: movements,
+    budgets: ref.watch(budgetsProvider).value ?? const [],
+    categories: ref.watch(allCategoriesProvider).value ?? const {},
+  );
+});
+
+/// Clave de ajustes que marca un cierre como visto ('1') o descartado ('skip').
+String reviewKey(DateTime month) => 'review.${month.year}-${month.month}';
 
 // ------------------------------------------------------- Ajustes y comentarios
 
