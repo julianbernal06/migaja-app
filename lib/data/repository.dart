@@ -88,9 +88,9 @@ class FinanceRepository {
 
   // ----------------------------------------------------------- Movimientos
 
-  /// Crea (si `id` es null) o actualiza un movimiento.
+  /// Crea (si `id` es null) o actualiza un movimiento y devuelve su id.
   /// Valida que los campos correspondan al tipo de movimiento.
-  Future<void> saveMovement({
+  Future<int> saveMovement({
     int? id,
     required MovementKind kind,
     required int amount,
@@ -129,8 +129,59 @@ class FinanceRepository {
       expenseType: Value(kind == MovementKind.expense ? expenseType : null),
       incomeKind: Value(kind == MovementKind.income ? incomeKind : null),
     );
-    await _db.into(_db.movements).insertOnConflictUpdate(row);
+    if (id == null) return _db.into(_db.movements).insert(row);
+    await _db.update(_db.movements).replace(row); // replace ubica la fila por su id
+    return id;
   }
+
+  Future<List<Movement>> movementsBetween(DateTime start, DateTime end) {
+    return (_db.select(_db.movements)
+          ..where((m) => m.date.isBiggerOrEqualValue(start) & m.date.isSmallerThanValue(end)))
+        .get();
+  }
+
+  Future<Movement?> movementById(int id) =>
+      (_db.select(_db.movements)..where((m) => m.id.equals(id))).getSingleOrNull();
+
+  Future<ExpenseCategory?> categoryById(int id) =>
+      (_db.select(_db.categories)..where((c) => c.id.equals(id))).getSingleOrNull();
+
+  // ---------------------------------------------------------- Presupuestos
+
+  Stream<List<Budget>> watchBudgets() => _db.select(_db.budgets).watch();
+
+  Future<List<Budget>> budgets() => _db.select(_db.budgets).get();
+
+  /// Pone el tope mensual de una categoría o de un tipo de gasto.
+  /// Con `amount <= 0` se quita el tope.
+  Future<void> setBudget({int? categoryId, ExpenseType? expenseType, required int amount}) {
+    if ((categoryId == null) == (expenseType == null)) {
+      throw ArgumentError('Indica una categoría o un tipo de gasto, no ambos');
+    }
+    return _db.transaction(() async {
+      final del = _db.delete(_db.budgets)
+        ..where((b) => categoryId != null ? b.categoryId.equals(categoryId) : b.expenseType.equalsValue(expenseType));
+      await del.go();
+      if (amount > 0) {
+        await _db.into(_db.budgets).insert(BudgetsCompanion.insert(
+              categoryId: Value(categoryId),
+              expenseType: Value(expenseType),
+              amount: amount,
+            ));
+      }
+    });
+  }
+
+  // --------------------------------------------------------------- Ajustes
+
+  Stream<Map<String, String>> watchSettings() =>
+      _db.select(_db.settings).watch().map((rows) => {for (final r in rows) r.key: r.value});
+
+  Future<String?> setting(String key) async =>
+      (await (_db.select(_db.settings)..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
+
+  Future<void> setSetting(String key, String value) =>
+      _db.into(_db.settings).insertOnConflictUpdate(SettingsCompanion.insert(key: key, value: value));
 
   /// Borra un movimiento y lo devuelve para poder deshacer.
   Future<Movement?> deleteMovement(int id) {
@@ -169,6 +220,70 @@ Map<int, int> computeBalances(List<Account> accounts, List<Movement> movements) 
     }
   }
   return balances;
+}
+
+/// Cómo va un presupuesto en un mes.
+class BudgetStatus {
+  BudgetStatus({required this.budget, required this.spent, this.category});
+  final Budget budget;
+  final ExpenseCategory? category; // null si el tope es por tipo de gasto
+  final int spent;
+
+  int get limit => budget.amount;
+  int get remaining => limit - spent;
+  double get ratio => limit == 0 ? 0 : spent / limit;
+  bool get isTypeBudget => budget.expenseType != null;
+}
+
+/// ¿Este gasto cuenta para este presupuesto?
+bool budgetApplies(Budget b, Movement m) =>
+    m.kind == MovementKind.expense &&
+    (b.categoryId != null ? m.categoryId == b.categoryId : m.expenseType == b.expenseType);
+
+/// Calcula cuánto se ha gastado de cada presupuesto con los movimientos dados
+/// (normalmente los del mes). Primero los topes por tipo, luego por categoría.
+List<BudgetStatus> computeBudgetStatus(
+  List<Budget> budgets,
+  Iterable<Movement> movements,
+  Map<int, ExpenseCategory> categories,
+) {
+  final result = [
+    for (final b in budgets)
+      BudgetStatus(
+        budget: b,
+        category: b.categoryId == null ? null : categories[b.categoryId],
+        spent: movements.where((m) => budgetApplies(b, m)).fold(0, (s, m) => s + m.amount),
+      ),
+  ];
+  result.sort((a, b) {
+    if (a.isTypeBudget != b.isTypeBudget) return a.isTypeBudget ? -1 : 1;
+    return b.ratio.compareTo(a.ratio); // los más apretados primero
+  });
+  return result;
+}
+
+/// Resumen global de los presupuestos por categoría del mes.
+/// (Los topes por tipo se solapan con las categorías, así que no se suman.)
+class BudgetOverview {
+  BudgetOverview(List<BudgetStatus> statuses, DateTime month, DateTime now) {
+    for (final s in statuses.where((s) => !s.isTypeBudget)) {
+      limit += s.limit;
+      spent += s.spent;
+    }
+    final isCurrentMonth = month.year == now.year && month.month == now.month;
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    daysLeft = isCurrentMonth ? daysInMonth - now.day + 1 : 0;
+  }
+
+  int limit = 0;
+  int spent = 0;
+  late final int daysLeft;
+
+  int get remaining => limit - spent;
+  bool get hasBudgets => limit > 0;
+
+  /// Cuánto se puede gastar por día lo que queda del mes (0 si ya no queda).
+  int get perDay => daysLeft <= 0 || remaining <= 0 ? 0 : remaining ~/ daysLeft;
 }
 
 /// Totales de un mes, para el resumen del dashboard.

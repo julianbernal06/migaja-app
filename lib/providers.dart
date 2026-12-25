@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/database.dart';
 import 'data/repository.dart';
+import 'roast/roast_service.dart';
 
 /// La base de datos del teléfono. Los tests la reemplazan por una en memoria.
 final databaseProvider = Provider<AppDatabase>((ref) {
@@ -69,3 +70,26 @@ final monthMovementsProvider = Provider<List<Movement>>((ref) {
   final movements = ref.watch(movementsProvider).value ?? const [];
   return movements.where((m) => m.date.year == month.year && m.date.month == month.month).toList();
 });
+
+// ---------------------------------------------------------------- Presupuestos
+
+final budgetsProvider = StreamProvider<List<Budget>>((ref) => ref.watch(repositoryProvider).watchBudgets());
+
+/// Cómo va cada presupuesto en el mes seleccionado.
+final monthBudgetStatusProvider = Provider<List<BudgetStatus>>((ref) {
+  return computeBudgetStatus(
+    ref.watch(budgetsProvider).value ?? const [],
+    ref.watch(monthMovementsProvider),
+    ref.watch(allCategoriesProvider).value ?? const {},
+  );
+});
+
+final budgetOverviewProvider = Provider<BudgetOverview>((ref) {
+  return BudgetOverview(ref.watch(monthBudgetStatusProvider), ref.watch(selectedMonthProvider), DateTime.now());
+});
+
+// ------------------------------------------------------- Ajustes y comentarios
+
+final settingsProvider = StreamProvider<Map<String, String>>((ref) => ref.watch(repositoryProvider).watchSettings());
+
+final roastServiceProvider = Provider<RoastService>((ref) => RoastService(ref.watch(repositoryProvider)));

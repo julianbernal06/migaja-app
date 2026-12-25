@@ -100,8 +100,10 @@ class _MovementFormState extends ConsumerState<MovementForm> {
     }
 
     final repo = ref.read(repositoryProvider);
+    final roasts = ref.read(roastServiceProvider);
     final navigator = Navigator.of(context);
-    await repo.saveMovement(
+    final messenger = ScaffoldMessenger.of(context);
+    final id = await repo.saveMovement(
       id: widget.existing?.id,
       kind: _kind,
       amount: amount,
@@ -113,7 +115,10 @@ class _MovementFormState extends ConsumerState<MovementForm> {
       expenseType: _expenseType,
       incomeKind: _incomeKind,
     );
+    // Comentario gracioso solo para gastos nuevos (no al editar).
+    final roast = !_editing && _kind == MovementKind.expense ? await roasts.afterSave(id) : null;
     navigator.pop();
+    if (roast != null) showRoast(messenger, roast);
   }
 
   /// Opciones activas + la que ya tenía el movimiento aunque esté archivada,
@@ -202,6 +207,7 @@ class _MovementFormState extends ConsumerState<MovementForm> {
               onTap: _pickDate,
             ),
             DropdownButtonFormField<int>(
+              isExpanded: true,
               key: ValueKey('cuenta-$_kind-$_accountId'),
               initialValue: _accountId,
               decoration: InputDecoration(
@@ -211,15 +217,16 @@ class _MovementFormState extends ConsumerState<MovementForm> {
                   MovementKind.transfer => 'Sale de',
                 },
               ),
-              items: [for (final a in accounts) DropdownMenuItem(value: a.id, child: Text(a.name))],
+              items: [for (final a in accounts) DropdownMenuItem(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis))],
               onChanged: (v) => setState(() => _accountId = v),
             ),
             if (_kind == MovementKind.transfer)
               DropdownButtonFormField<int>(
+                isExpanded: true,
                 key: ValueKey('destino-$_accountId-$_toAccountId'),
                 initialValue: _toAccountId,
                 decoration: const InputDecoration(labelText: 'Llega a'),
-                items: [for (final a in destinos) DropdownMenuItem(value: a.id, child: Text(a.name))],
+                items: [for (final a in destinos) DropdownMenuItem(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis))],
                 onChanged: (v) => setState(() => _toAccountId = v),
               ),
             if (_kind == MovementKind.expense) ...[
@@ -227,6 +234,7 @@ class _MovementFormState extends ConsumerState<MovementForm> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<int>(
+                      isExpanded: true,
                       key: ValueKey('categoria-$_categoryId-${categories.length}'),
                       initialValue: _categoryId,
                       decoration: const InputDecoration(labelText: 'Categoría'),
@@ -237,7 +245,7 @@ class _MovementFormState extends ConsumerState<MovementForm> {
                             child: Row(children: [
                               Icon(iconFor(c.icon), color: Color(c.color), size: 20),
                               const SizedBox(width: 8),
-                              Text(c.name),
+                              Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis)),
                             ]),
                           ),
                       ],

@@ -8,9 +8,11 @@ import '../data/repository.dart';
 import '../money.dart';
 import '../providers.dart';
 import 'accounts_sheet.dart';
+import 'budget_screen.dart';
 import 'categories_sheet.dart';
 import 'common.dart';
 import 'movement_form.dart';
+import 'roast_settings_dialog.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -61,9 +63,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             tooltip: 'Cuentas',
             onPressed: () => showAccountsManager(context),
           ),
+          PopupMenuButton<String>(
+            tooltip: 'Más opciones',
+            onSelected: (v) => switch (v) {
+              'presupuesto' => _abrirPresupuesto(context),
+              'comentarios' => showDialog<void>(context: context, builder: (_) => const RoastSettingsDialog()),
+              _ => null,
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'presupuesto', child: ListTile(leading: Icon(Icons.pie_chart), title: Text('Presupuesto'))),
+              PopupMenuItem(value: 'comentarios', child: ListTile(leading: Icon(Icons.emoji_emotions), title: Text('Comentarios graciosos'))),
+            ],
+          ),
         ],
       ),
-      body: Column(
+      body: ListView(
+        key: const Key('dashboard-list'),
+        padding: const EdgeInsets.only(bottom: 80),
         children: [
           Container(
             width: double.infinity,
@@ -109,6 +125,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
           _ResumenMes(summary: summary),
+          _TarjetaPresupuesto(onTap: () => _abrirPresupuesto(context)),
           const SizedBox(height: 8),
           SizedBox(height: 130, child: _GraficoTipos(summary: summary)),
           const Padding(
@@ -118,29 +135,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: Text('Historial', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             ),
           ),
-          Expanded(
-            child: monthMovements.isEmpty
-                ? const Center(child: Text('Sin movimientos este mes', style: TextStyle(color: Colors.grey)))
-                : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 80),
-                    itemCount: monthMovements.length,
-                    itemBuilder: (context, index) {
-                      final m = monthMovements[index];
-                      return Dismissible(
-                        key: ValueKey(m.id),
-                        direction: DismissDirection.endToStart,
-                        background: Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          color: Colors.red,
-                          child: const Icon(Icons.delete, color: Colors.white),
-                        ),
-                        onDismissed: (_) => _borrarConDeshacer(m),
-                        child: _MovementTile(movement: m, onTap: () => showMovementForm(context, existing: m)),
-                      );
-                    },
-                  ),
-          ),
+          if (monthMovements.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('Sin movimientos este mes', style: TextStyle(color: Colors.grey))),
+            ),
+          for (final m in monthMovements)
+            Dismissible(
+              key: ValueKey(m.id),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                color: Colors.red,
+                child: const Icon(Icons.delete, color: Colors.white),
+              ),
+              onDismissed: (_) => _borrarConDeshacer(m),
+              child: _MovementTile(movement: m, onTap: () => showMovementForm(context, existing: m)),
+            ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -158,6 +170,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: const Icon(Icons.add, color: Colors.black87),
       ),
     );
+  }
+
+  void _abrirPresupuesto(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BudgetScreen()));
   }
 
   Future<void> _borrarConDeshacer(Movement m) async {
@@ -205,6 +221,88 @@ class _ResumenMes extends StatelessWidget {
               'Nómina ${formatCop(summary.nomina)} • Extra ${formatCop(summary.extra)}'),
           dato('Gastado', summary.gastado, Colors.red.shade700, 'Hormiga ${formatCop(summary.hormiga)}'),
         ],
+      ),
+    );
+  }
+}
+
+/// Resumen del presupuesto del mes; invita a crear uno si no hay.
+class _TarjetaPresupuesto extends ConsumerWidget {
+  const _TarjetaPresupuesto({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final o = ref.watch(budgetOverviewProvider);
+    final hormiga = ref
+        .watch(monthBudgetStatusProvider)
+        .where((s) => s.budget.expenseType == ExpenseType.hormiga)
+        .firstOrNull;
+
+    if (!o.hasBudgets && hormiga == null) {
+      return Card(
+        margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: ListTile(
+          leading: const Icon(Icons.pie_chart_outline),
+          title: const Text('Ponle topes a tu mes'),
+          subtitle: const Text('Define cuánto quieres gastar por categoría y en antojos'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
+      );
+    }
+
+    final ratio = o.limit == 0 ? 0.0 : o.spent / o.limit;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (o.hasBudgets) ...[
+                Row(children: [
+                  const Expanded(child: Text('Presupuesto', style: TextStyle(fontWeight: FontWeight.bold))),
+                  Text('${formatCop(o.spent)} / ${formatCop(o.limit)}'),
+                ]),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: ratio.clamp(0, 1),
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(4),
+                  color: budgetColor(ratio),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  o.remaining < 0
+                      ? 'Te pasaste por ${formatCop(-o.remaining)}'
+                      : o.daysLeft > 0
+                          ? 'Te quedan ${formatCop(o.remaining)}: ${formatCop(o.perDay)} al día por ${o.daysLeft} días'
+                          : 'Sobraron ${formatCop(o.remaining)}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
+              if (hormiga != null) ...[
+                if (o.hasBudgets) const SizedBox(height: 10),
+                Row(children: [
+                  const Icon(Icons.warning_amber_rounded, size: 16, color: Colors.orange),
+                  const SizedBox(width: 4),
+                  const Expanded(child: Text('Antojos')),
+                  Text('${formatCop(hormiga.spent)} / ${formatCop(hormiga.limit)}'),
+                ]),
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  value: hormiga.ratio.clamp(0, 1),
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                  color: budgetColor(hormiga.ratio),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -68,19 +68,52 @@ class Movements extends Table {
   TextColumn get incomeKind => textEnum<IncomeKind>().nullable()();
 }
 
-@DriftDatabase(tables: [Accounts, Categories, Movements])
+/// Tope mensual de gasto. Aplica a una categoría O a un tipo de gasto
+/// (ej. tope para todo lo "hormiga", sin importar la categoría).
+/// Se repite igual cada mes hasta que se cambie.
+class Budgets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get categoryId => integer().nullable().unique().references(Categories, #id)();
+  TextColumn get expenseType => textEnum<ExpenseType>().nullable().unique()();
+  IntColumn get amount => integer()();
+
+  @override
+  List<String> get customConstraints => [
+        // exactamente uno de los dos
+        'CHECK ((category_id IS NULL) <> (expense_type IS NULL))',
+        'CHECK (amount > 0)',
+      ];
+}
+
+/// Preferencias sencillas clave → valor (ej. nivel de los comentarios).
+class Settings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+@DriftDatabase(tables: [Accounts, Categories, Movements, Budgets, Settings])
 class AppDatabase extends _$AppDatabase {
   /// Sin argumentos abre la base del teléfono; los tests pasan una en memoria.
   AppDatabase([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'gastos_hormiga'));
 
+  /// v1: cuentas, categorías, movimientos. v2: presupuestos y ajustes.
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
           await batch((b) => b.insertAll(categories, defaultCategories));
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(budgets);
+            await m.createTable(settings);
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
