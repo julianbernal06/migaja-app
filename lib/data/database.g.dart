@@ -1830,6 +1830,22 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $MovementsTable movements = $MovementsTable(this);
   late final $BudgetsTable budgets = $BudgetsTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final Index movementsDate = Index(
+    'movements_date',
+    'CREATE INDEX movements_date ON movements (date)',
+  );
+  late final Index movementsAccount = Index(
+    'movements_account',
+    'CREATE INDEX movements_account ON movements (account_id)',
+  );
+  late final Index movementsToAccount = Index(
+    'movements_to_account',
+    'CREATE INDEX movements_to_account ON movements (to_account_id)',
+  );
+  late final Index movementsCategory = Index(
+    'movements_category',
+    'CREATE INDEX movements_category ON movements (category_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1840,6 +1856,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     movements,
     budgets,
     settings,
+    movementsDate,
+    movementsAccount,
+    movementsToAccount,
+    movementsCategory,
   ];
 }
 

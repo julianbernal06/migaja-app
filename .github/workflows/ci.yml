@@ -1,0 +1,22 @@
+# Revisión automática en cada push o pull request (cuando el repo esté en GitHub).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+      - run: flutter pub get
+      - run: dart run build_runner build
+      # Falla si el código generado no coincide con lo que está en el repo.
+      - run: git diff --exit-code -- lib/data/database.g.dart lib/data/database.steps.dart
+      - run: flutter analyze
+      - run: flutter test

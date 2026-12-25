@@ -1,0 +1,12 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # Configuración para `dart run drift_dev make-migrations`:
+          # guarda una foto del esquema por versión y genera migraciones
+          # paso a paso con tipos, más tests que las verifican.
+          databases:
+            default: lib/data/database.dart
+          schema_dir: drift_schemas/
+          test_dir: test/drift/

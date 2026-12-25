@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:gastos_hormiga/data/database.steps.dart';
 
 part 'database.g.dart';
 
@@ -42,6 +43,13 @@ class Categories extends Table {
 }
 
 /// Historial único de dinero: gastos, ingresos y transferencias.
+///
+/// Índices (v3): las consultas por mes filtran por fecha y los saldos por
+/// cuenta; sin índice, SQLite recorre toda la tabla cada vez.
+@TableIndex(name: 'movements_date', columns: {#date})
+@TableIndex(name: 'movements_account', columns: {#accountId})
+@TableIndex(name: 'movements_to_account', columns: {#toAccountId})
+@TableIndex(name: 'movements_category', columns: {#categoryId})
 class Movements extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get kind => textEnum<MovementKind>()();
@@ -99,9 +107,15 @@ class AppDatabase extends _$AppDatabase {
   /// Sin argumentos abre la base del teléfono; los tests pasan una en memoria.
   AppDatabase([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'gastos_hormiga'));
 
-  /// v1: cuentas, categorías, movimientos. v2: presupuestos y ajustes.
+  /// Historial del esquema (las fotos de cada versión están en drift_schemas/):
+  /// - v1: cuentas, categorías, movimientos.
+  /// - v2: presupuestos y ajustes.
+  /// - v3: índices en movimientos.
+  ///
+  /// Para cambiar el esquema: subir este número, agregar el paso en
+  /// `onUpgrade` y correr `dart run drift_dev make-migrations` (ver README).
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -109,12 +123,19 @@ class AppDatabase extends _$AppDatabase {
           await m.createAll();
           await batch((b) => b.insertAll(categories, defaultCategories));
         },
-        onUpgrade: (m, from, to) async {
-          if (from < 2) {
-            await m.createTable(budgets);
-            await m.createTable(settings);
-          }
-        },
+        // Un paso por versión, generado y verificado por drift_dev.
+        onUpgrade: stepByStep(
+          from1To2: (m, schema) async {
+            await m.createTable(schema.budgets);
+            await m.createTable(schema.settings);
+          },
+          from2To3: (m, schema) async {
+            await m.createIndex(schema.movementsDate);
+            await m.createIndex(schema.movementsAccount);
+            await m.createIndex(schema.movementsToAccount);
+            await m.createIndex(schema.movementsCategory);
+          },
+        ),
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
