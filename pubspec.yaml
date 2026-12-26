@@ -1,7 +1,7 @@
 name: gastos_hormiga
 description: "Control de gastos personales y presupuesto, con foco en los gastos hormiga."
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.13.7
@@ -21,5 +21,17 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   build_runner: ^2.4.13
   drift_dev: ^2.36.0
+  flutter_launcher_icons: 0.14.0
 flutter:
   uses-material-design: true
+
+# Ícono de la app. Para regenerarlo:
+#   flutter test tool/icon/generate_icon_test.dart
+#   dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: assets/icon/icon.png
+  android: true
+  adaptive_icon_background: "#1A8A5E"
+  adaptive_icon_foreground: assets/icon/icon_foreground.png
+  ios: true
+  remove_alpha_ios: true

@@ -1,4 +1,4 @@
-package com.example.gastos_hormiga
+package co.gastoshormiga.app
 
 import io.flutter.embedding.android.FlutterActivity
 

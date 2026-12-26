@@ -93,8 +93,54 @@ puras sin Flutter ni base de datos, para poder probarlas fácil.
 Nunca editar ni borrar un archivo de `drift_schemas/`: son el historial que
 permite migrar a quien tenga una versión vieja de la app.
 
-## Pendiente para compartir la app
+## Compartir la app (Android)
 
-- Cambiar el identificador `com.example.gastos_hormiga`.
-- Ícono y nombre de la app.
-- APK firmado de producción.
+La app se llama **Migaja** y su identificador es `co.gastoshormiga.app`.
+**No cambiar el identificador**: con otro, quienes ya la tienen instalada no
+recibirían las actualizaciones.
+
+### Generar el APK
+
+1. Subir la versión en `pubspec.yaml` (`version: 1.0.1+2`): el número después
+   del `+` debe aumentar en cada entrega o Android no deja actualizar.
+2. Compilar:
+   ```bash
+   flutter build apk --release --split-per-abi
+   ```
+3. Compartir `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`
+   (sirve para prácticamente todos los celulares desde 2017). Para celulares
+   muy viejos está `app-armeabi-v7a-release.apk`.
+
+Quien lo instale debe permitir "instalar apps desconocidas" para la app desde
+la que abre el archivo (WhatsApp, Drive, Archivos...). Requiere Android 7.0+.
+La app no pide permiso de internet: los datos nunca salen del celular.
+
+### Llave de firma
+
+- El APK de producción se firma con una llave que vive **fuera del repo**
+  (por ejemplo `C:\Users\<tu-usuario>\.keys\migaja-upload.jks`); su contraseña está en
+  `android/key.properties` (ignorado por Git).
+- **Haz copia de la llave y de la contraseña** (ej. en tu gestor de
+  contraseñas o en una memoria USB). Si se pierden, no se pueden publicar
+  actualizaciones: habría que pedir a todos desinstalar y perder sus datos.
+- Sin `key.properties` (ej. en CI) el build usa la llave de depuración: compila,
+  pero ese APK no sirve para compartir.
+
+### Versión de desarrollo
+
+`flutter run` instala **Migaja (dev)** (`co.gastoshormiga.app.dev`), aparte de
+la versión real y con sus propios datos, así se pueden tener las dos.
+
+### Ícono
+
+Se dibuja con código en `tool/icon/generate_icon_test.dart`. Para cambiarlo:
+
+```bash
+flutter test tool/icon/generate_icon_test.dart
+dart run flutter_launcher_icons
+```
+
+### iOS
+
+La configuración (nombre, identificador e ícono) ya está, pero compilar para
+iPhone requiere una Mac con Xcode y una cuenta de Apple Developer.

@@ -51,3 +51,6 @@ app.*.map.json
 isar.dll
 libisar.so
 libisar.dylib
+
+# APKs listos para compartir
+/dist/

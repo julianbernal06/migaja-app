@@ -11,7 +11,7 @@ class GastosHormigaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
-      title: 'Gastos Hormiga',
+      title: 'Migaja',
       debugShowCheckedModeBanner: false,
       // Español de Colombia para el calendario y los textos del sistema
       locale: const Locale('es', 'CO'),
