@@ -62,7 +62,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Billetera y Gastos'),
+        title: const Text('Migaja'),
         actions: [
           IconButton(
             icon: const Icon(Icons.category_outlined),
