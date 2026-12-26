@@ -109,6 +109,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(children: [
                             Expanded(child: Text(l.name, style: context.text.titleSmall)),
+                            const SizedBox(width: 12),
                             Text(
                               '${formatCop(l.status.spent)} / ${formatCop(l.status.limit)}',
                               style: context.text.bodySmall?.copyWith(color: p.muted, fontFeatures: tabularFigures),

@@ -55,6 +55,48 @@ void main() {
     expect(o.perDay, 65000 ~/ 11);
   });
 
+  test('el "al día" sale solo de los topes flexibles; los fijos van aparte', () async {
+    final comida = await cat('Alimentación');
+    final casa = await cat('Arriendo');
+    final nequi = await repo.accounts.add('Nequi', 0);
+    await repo.budgets.set(categoryId: comida, amount: 300000);
+    await repo.budgets.set(categoryId: casa, amount: 900000, fixed: true);
+    final dic = DateTime(2026, 12, 10);
+    await repo.movements.save(kind: MovementKind.expense, amount: 60000, date: dic, accountId: nequi,
+        categoryId: comida, expenseType: ExpenseType.variable, title: 'Mercado');
+    await repo.movements.save(kind: MovementKind.expense, amount: 900000, date: dic, accountId: nequi,
+        categoryId: casa, expenseType: ExpenseType.fijo, title: 'Aporte');
+
+    final cats = {for (final c in await db.select(db.categories).get()) c.id: c};
+    final status = computeBudgetStatus(await repo.budgets.all(), await db.select(db.movements).get(), cats);
+    final o = BudgetOverview(status, DateTime(2026, 12), DateTime(2026, 12, 21));
+    expect((o.limit, o.spent), (300000, 60000)); // solo flexibles
+    expect((o.fixedLimit, o.fixedSpent, o.fixedPending), (900000, 900000, 0));
+    expect(o.perDay, 240000 ~/ 11); // sin contar el aporte
+  });
+
+  test('cambiar solo el monto conserva la marca de fijo; el tope de antojos nunca es fijo', () async {
+    final casa = await cat('Arriendo');
+    await repo.budgets.set(categoryId: casa, amount: 900000, fixed: true);
+    await repo.budgets.set(categoryId: casa, amount: 950000); // ej. desde el cierre de mes
+    expect((await repo.budgets.all()).single.fixed, isTrue);
+
+    await repo.budgets.set(expenseType: ExpenseType.hormiga, amount: 50000, fixed: true);
+    expect((await repo.budgets.all()).firstWhere((b) => b.expenseType != null).fixed, isFalse);
+  });
+
+  test('el aviso de día de pago no cuenta la plata apartada', () async {
+    final nequi = await repo.accounts.add('Nequi', 100000);
+    await repo.accounts.add('Universidad', 2000000, reserved: true);
+    final otro = await cat('Otro');
+    await repo.settings.set('profile', '{"salary":2000000,"payday":20}');
+    final service = RoastService(repo, clock: () => DateTime(2026, 12, 15, 12));
+    final id = await repo.movements.save(kind: MovementKind.expense, amount: 30000, date: DateTime(2026, 12, 15, 12),
+        accountId: nequi, categoryId: otro, expenseType: ExpenseType.variable, title: 'Ropa');
+    // disponible = 70.000 (< 15% de 2M) aunque en total haya 2.070.000
+    expect(await service.afterSave(id), contains('\$70.000'));
+  });
+
   test('rechaza tope sin categoría ni tipo', () {
     expect(() => repo.budgets.set(amount: 1000), throwsA(isA<ValidationException>()));
   });

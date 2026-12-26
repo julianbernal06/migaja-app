@@ -46,6 +46,9 @@ void main() {
     await _settle(tester, 'formulario');
     await tester.enterText(find.widgetWithText(TextField, 'Monto'), '3500');
     await tester.enterText(find.widgetWithText(TextField, 'Descripción'), 'Tinto');
+    // Ya no viene marcado "Hormiga" por defecto: hay que elegirlo.
+    await tester.tap(find.text('Hormiga'));
+    await _settle(tester, 'tipo hormiga');
     await tester.tap(find.text('Guardar'));
     await _settle(tester, 'gasto guardado');
 
@@ -84,6 +87,8 @@ void main() {
 
   wizardFlow();
   reviewFlow();
+  suggestionsFlow();
+  availableFlow();
 }
 
 void reviewFlow() {
@@ -209,4 +214,68 @@ Future<void> _settle(WidgetTester tester, String paso) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
   debugPrint('✓ $paso');
+}
+
+/// El formulario sugiere la última categoría y el tipo usado en ella.
+void suggestionsFlow() {
+  testWidgets('el formulario recuerda la última categoría y su tipo', (tester) async {
+    final db = AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final repo = AppRepositories(db);
+    final ocio = await tester.runAsync(() async {
+      final nequi = await repo.accounts.add('Nequi', 100000);
+      final ocio = (await repo.categories.byName('Ocio'))!.id;
+      // Último gasto: Ocio, marcado como hormiga.
+      await repo.movements.save(kind: MovementKind.expense, amount: 5000, date: DateTime(2026, 12, 10), accountId: nequi,
+          categoryId: ocio, expenseType: ExpenseType.hormiga, title: 'Chicle');
+      await ProfilePrefs.skipWizard(repo.settings);
+      return ocio;
+    });
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db), clockProvider.overrideWithValue(() => DateTime(2026, 12, 15))],
+      child: const GastosHormigaApp(),
+    ));
+    await _settle(tester, 'inicio');
+    await tester.tap(find.byTooltip('Registrar movimiento'));
+    await _settle(tester, 'formulario');
+    await tester.enterText(find.widgetWithText(TextField, 'Monto'), '3000');
+    await tester.enterText(find.widgetWithText(TextField, 'Descripción'), 'Mecato');
+    await tester.tap(find.text('Guardar'));
+    await _settle(tester, 'guardado sin tocar categoría ni tipo');
+
+    final ultimo = await tester.runAsync(repo.movements.lastExpense);
+    expect(ultimo!.title, 'Mecato');
+    expect(ultimo.categoryId, ocio); // la última usada, no la primera alfabética
+    expect(ultimo.expenseType, ExpenseType.hormiga); // el tipo que tuvo en esa categoría
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+}
+
+/// Lo apartado se muestra aparte y no suma al disponible.
+void availableFlow() {
+  testWidgets('el saldo disponible no incluye las cuentas de apartado', (tester) async {
+    final db = AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final repo = AppRepositories(db);
+    await tester.runAsync(() async {
+      await repo.accounts.add('Nequi', 300000);
+      await repo.accounts.add('Universidad', 420000, reserved: true);
+      await ProfilePrefs.skipWizard(repo.settings);
+    });
+
+    await tester.pumpWidget(ProviderScope(overrides: [databaseProvider.overrideWithValue(db)], child: const GastosHormigaApp()));
+    await _settle(tester, 'inicio');
+    expect(find.text('\$300.000'), findsOneWidget); // disponible
+    expect(find.text('Apartado: \$420.000'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }

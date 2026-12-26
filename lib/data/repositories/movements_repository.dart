@@ -18,6 +18,19 @@ class MovementsRepository {
         ..where((m) => m.date.isBiggerOrEqualValue(start) & m.date.isSmallerThanValue(end))
         ..orderBy([(m) => OrderingTerm.desc(m.date), (m) => OrderingTerm.desc(m.id)]);
 
+  /// Último gasto registrado (opcionalmente de una categoría). Sirve para
+  /// sugerir la categoría y el tipo al registrar uno nuevo.
+  Future<Movement?> lastExpense({int? categoryId}) {
+    final q = _db.select(_db.movements)
+      ..where((m) {
+        final esGasto = m.kind.equalsValue(MovementKind.expense);
+        return categoryId == null ? esGasto : esGasto & m.categoryId.equals(categoryId);
+      })
+      ..orderBy([(m) => OrderingTerm.desc(m.date), (m) => OrderingTerm.desc(m.id)])
+      ..limit(1);
+    return q.getSingleOrNull();
+  }
+
   Future<Movement?> byId(int id) => (_db.select(_db.movements)..where((m) => m.id.equals(id))).getSingleOrNull();
 
   /// Crea (si `id` es null) o actualiza un movimiento y devuelve su id.

@@ -35,11 +35,18 @@ class RoastService {
       shownToday: prefs.shownOn(now),
       payday: profile.payday,
       salary: profile.salary,
-      totalBalance: (await _repos.accounts.balances()).values.fold<int>(0, (s, b) => s + b),
+      totalBalance: await _availableBalance(),
     ));
     if (roast == null) return null;
 
     await prefs.recordShown(_repos.settings, roast.phrase.id, now, memory: roastMemory);
     return roast.text;
+  }
+
+  /// Plata disponible para el día a día: sin las cuentas de apartado.
+  Future<int> _availableBalance() async {
+    final balances = await _repos.accounts.balances();
+    final reservadas = {for (final a in await _repos.accounts.active()) if (a.reserved) a.id};
+    return balances.entries.where((e) => !reservadas.contains(e.key)).fold<int>(0, (s, e) => s + e.value);
   }
 }

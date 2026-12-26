@@ -56,9 +56,10 @@ class BudgetCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (o.hasBudgets) ...[
+                if (o.hasFlexible) ...[
                   Row(children: [
                     Expanded(child: Text('Presupuesto', style: context.text.titleMedium)),
+                    const SizedBox(width: 12),
                     Text(
                       '${formatCop(o.spent)} / ${formatCop(o.limit)}',
                       style: context.text.bodyMedium?.copyWith(color: p.muted, fontFeatures: tabularFigures),
@@ -76,12 +77,30 @@ class BudgetCard extends ConsumerWidget {
                     style: context.text.bodySmall?.copyWith(color: o.remaining < 0 ? p.danger : p.muted),
                   ),
                 ],
+                if (o.hasFixed) ...[
+                  if (o.hasFlexible) const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.lock_outline_rounded, size: 18, color: p.chartFijo),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Fijos', style: context.text.titleSmall),
+                        const SizedBox(height: 2),
+                        Text(
+                          o.fixedPending == 0 ? 'Todo pagado ✅' : 'Por pagar este mes: ${formatCop(o.fixedPending)}',
+                          style: context.text.bodySmall?.copyWith(color: p.muted, fontFeatures: tabularFigures),
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ],
                 if (hormiga != null) ...[
                   if (o.hasBudgets) const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
                   Row(children: [
                     Icon(Icons.local_cafe_outlined, size: 18, color: p.hormiga),
                     const SizedBox(width: 8),
                     Expanded(child: Text('Antojos', style: context.text.titleSmall)),
+                    const SizedBox(width: 12),
                     Text(
                       '${formatCop(hormiga.spent)} / ${formatCop(hormiga.limit)}',
                       style: context.text.bodyMedium?.copyWith(color: p.muted, fontFeatures: tabularFigures),

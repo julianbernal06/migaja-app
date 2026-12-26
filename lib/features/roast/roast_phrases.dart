@@ -10,7 +10,7 @@ library;
 enum RoastLevel { suave, sarcastico, sinPiedad }
 
 /// Qué situación disparó el comentario (en orden de prioridad en el motor).
-enum RoastTrigger { budgetExceeded, budget80, nearPayday, manyToday, lateNight, online, eatingOut, projection, hormiga, goodStreak }
+enum RoastTrigger { budgetExceeded, budget80, nearPayday, manyToday, lateNightDelivery, lateNight, online, eatingOut, projection, hormiga, goodStreak }
 
 class Phrase {
   const Phrase(this.id, this.trigger, this.level, this.text);
@@ -42,9 +42,14 @@ const roastPhrases = <Phrase>[
   Phrase('c4', RoastTrigger.eatingOut, _x, '{monto} en {titulo}. Con eso hacías mercado para tres días, pero bueno, tú sabrás 🛒'),
 
   // --- De noche
-  Phrase('n1', RoastTrigger.lateNight, _s, '¿Antojo a las {hora}? El cuerpo pide cama, no domicilio 🛌'),
-  Phrase('n2', RoastTrigger.lateNight, _m, 'Domicilio a las {hora}… el domiciliario ya te saluda por el nombre 🛵'),
+  Phrase('n1', RoastTrigger.lateNight, _s, '¿{titulo} a las {hora}? El cuerpo pide cama, no gastos 🛌'),
+  Phrase('n2', RoastTrigger.lateNight, _m, '{titulo} a las {hora}. A esta hora hasta la nevera está durmiendo 🌙'),
   Phrase('n3', RoastTrigger.lateNight, _x, 'Son las {hora} y gastando {monto}. A esta hora solo deciden mal los búhos y tú 🦉'),
+
+  // --- Domicilios de noche
+  Phrase('r1', RoastTrigger.lateNightDelivery, _s, '¿Domicilio a las {hora}? El cuerpo pide cama, no domicilio 🛌'),
+  Phrase('r2', RoastTrigger.lateNightDelivery, _m, 'Domicilio a las {hora}… el domiciliario ya te saluda por el nombre 🛵'),
+  Phrase('r3', RoastTrigger.lateNightDelivery, _x, '{monto} en domicilio a las {hora}. El repartidor ya te tiene en favoritos 🛵💸'),
 
   // --- Compras online
   Phrase('o1', RoastTrigger.online, _s, 'Compra online registrada. ¿Lo necesitabas o solo estaba en descuento? 🤔'),

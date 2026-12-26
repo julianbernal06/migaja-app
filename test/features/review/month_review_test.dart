@@ -18,9 +18,9 @@ void main() {
   MonthReview review(List<Movement> ms, List<Budget> budgets) =>
       reviewMonth(month: nov, movements: ms, budgets: budgets, categories: cats);
 
-  const topeComida = Budget(id: 1, categoryId: 1, amount: 100000);
-  const topeSalidas = Budget(id: 2, categoryId: 2, amount: 100000);
-  const topeAntojos = Budget(id: 3, expenseType: ExpenseType.hormiga, amount: 50000);
+  const topeComida = Budget(id: 1, categoryId: 1, amount: 100000, fixed: false);
+  const topeSalidas = Budget(id: 2, categoryId: 2, amount: 100000, fixed: false);
+  const topeAntojos = Budget(id: 3, expenseType: ExpenseType.hormiga, amount: 50000, fixed: false);
 
   test('todo cumplido: mes de campeón y sin sugerencias', () {
     final r = review([gasto(1, 80000), gasto(2, 70000)], [topeComida, topeSalidas]);

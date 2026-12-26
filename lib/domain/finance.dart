@@ -41,6 +41,9 @@ class BudgetStatus {
   int get remaining => limit - spent;
   double get ratio => limit == 0 ? 0 : spent / limit;
   bool get isTypeBudget => budget.expenseType != null;
+
+  /// Gasto fijo (aporte, cuotas...): se paga sí o sí.
+  bool get isFixed => budget.fixed;
 }
 
 /// ¿Este gasto cuenta para este presupuesto?
@@ -71,27 +74,46 @@ List<BudgetStatus> computeBudgetStatus(
 }
 
 /// Resumen global de los presupuestos por categoría del mes.
+///
+/// Separa los topes **flexibles** (comida, salidas...: lo que decides en el
+/// día a día) de los **fijos** (aporte, cuotas...: se pagan sí o sí). El
+/// "cuánto puedes gastar al día" sale solo de los flexibles.
 /// (Los topes por tipo se solapan con las categorías, así que no se suman.)
 class BudgetOverview {
   factory BudgetOverview(List<BudgetStatus> statuses, DateTime month, DateTime now) {
-    var limit = 0, spent = 0;
+    var limit = 0, spent = 0, fixedLimit = 0, fixedSpent = 0;
     for (final s in statuses.where((s) => !s.isTypeBudget)) {
-      limit += s.limit;
-      spent += s.spent;
+      if (s.isFixed) {
+        fixedLimit += s.limit;
+        fixedSpent += s.spent;
+      } else {
+        limit += s.limit;
+        spent += s.spent;
+      }
     }
     final isCurrentMonth = month.year == now.year && month.month == now.month;
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    return BudgetOverview._(limit, spent, isCurrentMonth ? daysInMonth - now.day + 1 : 0);
+    return BudgetOverview._(limit, spent, fixedLimit, fixedSpent, isCurrentMonth ? daysInMonth - now.day + 1 : 0);
   }
 
-  const BudgetOverview._(this.limit, this.spent, this.daysLeft);
+  const BudgetOverview._(this.limit, this.spent, this.fixedLimit, this.fixedSpent, this.daysLeft);
 
+  /// Topes flexibles.
   final int limit;
   final int spent;
+
+  /// Topes fijos.
+  final int fixedLimit;
+  final int fixedSpent;
   final int daysLeft;
 
   int get remaining => limit - spent;
-  bool get hasBudgets => limit > 0;
+  bool get hasFlexible => limit > 0;
+  bool get hasFixed => fixedLimit > 0;
+  bool get hasBudgets => hasFlexible || hasFixed;
+
+  /// Lo que falta por pagar de los fijos (nunca negativo).
+  int get fixedPending => fixedSpent >= fixedLimit ? 0 : fixedLimit - fixedSpent;
 
   /// Cuánto se puede gastar por día lo que queda del mes (0 si ya no queda).
   int get perDay => daysLeft <= 0 || remaining <= 0 ? 0 : remaining ~/ daysLeft;

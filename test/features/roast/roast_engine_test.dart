@@ -80,8 +80,24 @@ void main() {
   test('domicilio de noche tiene prioridad', () {
     final noche = DateTime(2026, 12, 15, 23, 40);
     final r = roast(gasto(25000, title: 'Domicilio pizza', date: noche), at: noche);
-    expect(r!.phrase.trigger, RoastTrigger.lateNight);
-    expect(r.text, anyOf(contains('11:40 p. m.'), isNot(contains('{hora}'))));
+    expect(r!.phrase.trigger, RoastTrigger.lateNightDelivery);
+    expect(r.text, contains('11:40 p. m.'));
+  });
+
+  test('un gasto de noche que no es domicilio no habla de domicilios', () {
+    final noche = DateTime(2026, 12, 15, 23, 40);
+    for (var i = 0; i < 10; i++) {
+      final r = roast(gasto(12500, title: 'Almuerzo corrientazo', date: noche), at: noche);
+      expect(r!.phrase.trigger, RoastTrigger.lateNight);
+      expect(r.text.toLowerCase(), isNot(contains('domicili')));
+    }
+  });
+
+  test('un tope fijo no se comenta al llegar al 80% ni al pasarse', () {
+    const fijo = Budget(id: 9, categoryId: 2, amount: 100000, fixed: true);
+    // pagar el aporte completo de una vez: 0% → 100%
+    expect(roast(gasto(100000, title: 'Aporte'), budgets: [fijo]), isNull);
+    expect(roast(gasto(20000, title: 'Aporte'), month: [gasto(90000)], budgets: [fijo]), isNull);
   });
 
   test('tres antojos en el día', () {
@@ -92,7 +108,7 @@ void main() {
   });
 
   group('presupuesto', () {
-    const tope = Budget(id: 1, categoryId: 2, amount: 100000);
+    const tope = Budget(id: 1, categoryId: 2, amount: 100000, fixed: false);
 
     test('avisa al cruzar el 80%', () {
       final r = roast(gasto(10000), month: [gasto(75000)], budgets: [tope]);
@@ -107,7 +123,7 @@ void main() {
     });
 
     test('tope de antojos por tipo', () {
-      const topeHormiga = Budget(id: 2, expenseType: ExpenseType.hormiga, amount: 10000);
+      const topeHormiga = Budget(id: 2, expenseType: ExpenseType.hormiga, amount: 10000, fixed: false);
       final r = roast(gasto(3000, type: ExpenseType.hormiga, categoryId: 2),
           month: [gasto(8000, type: ExpenseType.hormiga, categoryId: 2, date: DateTime(2026, 12, 1))],
           budgets: [topeHormiga]);

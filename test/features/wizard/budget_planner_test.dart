@@ -171,6 +171,37 @@ void main() {
       expect(prefs.salary, 2750000);
     });
 
+    test('marca fijos y apartados, y quita categorías de fábrica que nadie usa', () async {
+      // "Ocio" tiene un gasto y "Internet" un tope puesto a mano: se respetan.
+      final nequi = await repo.accounts.add('Nequi', 0);
+      final ocio = (await repo.categories.byName('Ocio'))!.id;
+      final internet = (await repo.categories.byName('Internet'))!.id;
+      await repo.movements.save(kind: MovementKind.expense, amount: 20000, date: DateTime(2026, 12, 1), accountId: nequi,
+          categoryId: ocio, expenseType: ExpenseType.variable, title: 'Cine');
+      await repo.budgets.set(categoryId: internet, amount: 70000);
+
+      final profile = perfilEjemplo();
+      final plan = planBudget(profile);
+      await applyPlan(repo, plan, profile, accountsToCreate: {'Ahorro', 'Universidad'});
+
+      final budgets = await repo.budgets.all();
+      final cats = {for (final c in await db.select(db.categories).get()) c.name: c};
+      bool fijo(String nombre) => budgets.firstWhere((b) => b.categoryId == cats[nombre]!.id).fixed;
+      expect(fijo('Aporte a la casa'), isTrue);
+      expect(fijo('Deudas'), isTrue);
+      expect(fijo('Comida fuera'), isFalse);
+
+      final cuentas = {for (final a in await repo.accounts.active()) a.name: a.reserved};
+      expect(cuentas, {'Nequi': false, 'Ahorro': true, 'Universidad': true});
+
+      // Quitadas: sin uso y fuera del plan. Conservadas: en el plan, usadas o con tope.
+      final activas = {for (final c in cats.values) if (!c.archived) c.name};
+      expect(activas, isNot(contains('Alimentación')));
+      expect(activas, isNot(contains('Arriendo')));
+      expect(activas, isNot(contains('Transporte')));
+      expect(activas, containsAll(['Universidad', 'Ocio', 'Internet', 'Comida fuera', 'Moto']));
+    });
+
     test('reactiva una categoría archivada con el mismo nombre', () async {
       final id = await repo.categories.add('Comida fuera', 'comida', 0xFF000000);
       final nequi = await repo.accounts.add('Nequi', 0);

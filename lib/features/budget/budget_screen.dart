@@ -23,6 +23,8 @@ class BudgetScreen extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider).value ?? const <ExpenseCategory>[];
     final hormiga = statuses.where((s) => s.budget.expenseType == ExpenseType.hormiga).firstOrNull;
     final conTope = statuses.where((s) => !s.isTypeBudget).toList();
+    final flexibles = conTope.where((s) => !s.isFixed).toList();
+    final fijos = conTope.where((s) => s.isFixed).toList();
     final idsConTope = conTope.map((s) => s.budget.categoryId).toSet();
     final sinTope = categories.where((c) => !idsConTope.contains(c.id)).toList();
     final hormigaGastado = ref
@@ -33,6 +35,33 @@ class BudgetScreen extends ConsumerWidget {
     final p = context.palette;
     void editarHormiga() => _editar(context, ref,
         expenseType: ExpenseType.hormiga, actual: hormiga?.limit, nombre: 'gastos hormiga');
+
+    Widget seccion(String titulo, List<BudgetStatus> lista, {String? ayuda}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeader(titulo, padding: const EdgeInsets.fromLTRB(4, 24, 4, 4)),
+            if (ayuda != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Text(ayuda, style: context.text.bodySmall?.copyWith(color: p.muted)),
+              ),
+            Card(
+              child: Column(children: [
+                for (final (i, s) in lista.indexed) ...[
+                  if (i > 0) const Divider(indent: 72),
+                  _BudgetTile(
+                    status: s,
+                    icon: iconFor(s.category?.icon ?? 'otro'),
+                    color: Color(s.category?.color ?? 0xFF78909C),
+                    name: s.category?.name ?? 'Categoría',
+                    onTap: () => _editar(context, ref,
+                        categoryId: s.budget.categoryId, actual: s.limit, fixed: s.isFixed, nombre: s.category?.name ?? ''),
+                  ),
+                ],
+              ]),
+            ),
+          ],
+        );
 
     return Scaffold(
       appBar: AppBar(title: Text('Presupuesto de ${meses[month.month - 1]}')),
@@ -59,24 +88,9 @@ class BudgetScreen extends ConsumerWidget {
                     onTap: editarHormiga,
                   ),
           ),
-          if (conTope.isNotEmpty) ...[
-            const SectionHeader('Por categoría', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
-            Card(
-              child: Column(children: [
-                for (final (i, s) in conTope.indexed) ...[
-                  if (i > 0) const Divider(indent: 72),
-                  _BudgetTile(
-                    status: s,
-                    icon: iconFor(s.category?.icon ?? 'otro'),
-                    color: Color(s.category?.color ?? 0xFF78909C),
-                    name: s.category?.name ?? 'Categoría',
-                    onTap: () =>
-                        _editar(context, ref, categoryId: s.budget.categoryId, actual: s.limit, nombre: s.category?.name ?? ''),
-                  ),
-                ],
-              ]),
-            ),
-          ],
+          if (flexibles.isNotEmpty)
+            seccion('Flexibles', flexibles, ayuda: 'Lo que decides en el día a día. De aquí sale el "al día".'),
+          if (fijos.isNotEmpty) seccion('Fijos', fijos, ayuda: 'Se pagan sí o sí cada mes.'),
           if (sinTope.isNotEmpty) ...[
             const SectionHeader('Sin tope', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
             Card(
@@ -107,16 +121,17 @@ class BudgetScreen extends ConsumerWidget {
   }
 
   Future<void> _editar(BuildContext context, WidgetRef ref,
-      {int? categoryId, ExpenseType? expenseType, int? actual, required String nombre}) async {
+      {int? categoryId, ExpenseType? expenseType, int? actual, bool fixed = false, required String nombre}) async {
     final repo = ref.read(reposProvider);
-    final nuevo = await showDialog<int>(
+    final nuevo = await showDialog<(int, bool)>(
       context: context,
-      builder: (_) => _BudgetDialog(nombre: nombre, actual: actual),
+      builder: (_) => _BudgetDialog(nombre: nombre, actual: actual, fixed: fixed, canBeFixed: categoryId != null),
     );
     if (nuevo == null || !context.mounted) return;
+    final (monto, esFijo) = nuevo;
     await guardOk(
       ScaffoldMessenger.of(context),
-      () => repo.budgets.set(categoryId: categoryId, expenseType: expenseType, amount: nuevo),
+      () => repo.budgets.set(categoryId: categoryId, expenseType: expenseType, amount: monto, fixed: esFijo),
     );
   }
 }
@@ -128,29 +143,50 @@ class _Resumen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final ratio = overview.limit == 0 ? 0.0 : overview.spent / overview.limit;
+    final o = overview;
+    final ratio = o.limit == 0 ? 0.0 : o.spent / o.limit;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Gastado del presupuesto', style: context.text.labelLarge?.copyWith(color: p.muted)),
-            const SizedBox(height: 4),
-            Text(
-              '${formatCop(overview.spent)} de ${formatCop(overview.limit)}',
-              style: context.text.headlineSmall?.copyWith(fontFeatures: tabularFigures),
-            ),
-            const SizedBox(height: 14),
-            BudgetBar(ratio: ratio, height: 10),
-            const SizedBox(height: 10),
-            Text(
-              overview.remaining >= 0
-                  ? 'Te quedan ${formatCop(overview.remaining)}'
-                      '${overview.daysLeft > 0 ? ' para ${overview.daysLeft} días (${formatCop(overview.perDay)} al día)' : ''}'
-                  : 'Te pasaste por ${formatCop(-overview.remaining)}',
-              style: context.text.bodyMedium?.copyWith(color: overview.remaining >= 0 ? p.muted : p.danger),
-            ),
+            if (o.hasFlexible) ...[
+              Text('Gastado de lo flexible', style: context.text.labelLarge?.copyWith(color: p.muted)),
+              const SizedBox(height: 4),
+              Text(
+                '${formatCop(o.spent)} de ${formatCop(o.limit)}',
+                style: context.text.headlineSmall?.copyWith(fontFeatures: tabularFigures),
+              ),
+              const SizedBox(height: 14),
+              BudgetBar(ratio: ratio, height: 10),
+              const SizedBox(height: 10),
+              Text(
+                o.remaining >= 0
+                    ? 'Te quedan ${formatCop(o.remaining)}'
+                        '${o.daysLeft > 0 ? ' para ${o.daysLeft} días (${formatCop(o.perDay)} al día)' : ''}'
+                    : 'Te pasaste por ${formatCop(-o.remaining)}',
+                style: context.text.bodyMedium?.copyWith(color: o.remaining >= 0 ? p.muted : p.danger),
+              ),
+            ],
+            if (o.hasFixed) ...[
+              if (o.hasFlexible) const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
+              Row(children: [
+                Icon(Icons.lock_outline_rounded, size: 18, color: p.chartFijo),
+                const SizedBox(width: 8),
+                Text('Fijos', style: context.text.titleSmall),
+              ]),
+              const SizedBox(height: 4),
+              Text(
+                'Pagado: ${formatCop(o.fixedSpent)} de ${formatCop(o.fixedLimit)}',
+                style: context.text.bodyMedium?.copyWith(fontFeatures: tabularFigures),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                o.fixedPending == 0 ? 'Todo pagado ✅' : 'Por pagar este mes: ${formatCop(o.fixedPending)}',
+                style: context.text.bodySmall?.copyWith(color: p.muted),
+              ),
+            ],
           ],
         ),
       ),
@@ -184,6 +220,7 @@ class _BudgetTile extends StatelessWidget {
                 children: [
                   Row(children: [
                     Expanded(child: Text(name, style: context.text.titleSmall)),
+                    const SizedBox(width: 12),
                     Text(
                       '${formatCop(s.spent)} / ${formatCop(s.limit)}',
                       style: context.text.bodySmall?.copyWith(color: p.muted, fontFeatures: tabularFigures),
@@ -206,11 +243,16 @@ class _BudgetTile extends StatelessWidget {
   }
 }
 
-/// Pide el monto del tope. Devuelve el monto, 0 para quitarlo, o null si se cancela.
+/// Pide el monto del tope y si es fijo. Devuelve (monto, fijo); monto 0
+/// para quitarlo; null si se cancela.
 class _BudgetDialog extends StatefulWidget {
-  const _BudgetDialog({required this.nombre, this.actual});
+  const _BudgetDialog({required this.nombre, this.actual, this.fixed = false, this.canBeFixed = true});
   final String nombre;
   final int? actual;
+  final bool fixed;
+
+  /// El tope de antojos no puede ser fijo.
+  final bool canBeFixed;
 
   @override
   State<_BudgetDialog> createState() => _BudgetDialogState();
@@ -218,6 +260,7 @@ class _BudgetDialog extends StatefulWidget {
 
 class _BudgetDialogState extends State<_BudgetDialog> {
   late final _controller = TextEditingController(text: widget.actual == null ? '' : formatCopDigits(widget.actual!));
+  late bool _fixed = widget.fixed;
 
   @override
   void dispose() {
@@ -229,18 +272,31 @@ class _BudgetDialogState extends State<_BudgetDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text('Tope mensual: ${widget.nombre}'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        inputFormatters: [CopInputFormatter()],
-        decoration: const InputDecoration(labelText: 'Monto al mes', prefixText: '\$ '),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [CopInputFormatter()],
+            decoration: const InputDecoration(labelText: 'Monto al mes', prefixText: '\$ '),
+          ),
+          if (widget.canBeFixed)
+            SwitchListTile(
+              contentPadding: const EdgeInsets.only(top: 8),
+              title: const Text('Es un gasto fijo'),
+              subtitle: const Text('Se paga sí o sí (aporte, cuotas...). No cuenta para el "al día".'),
+              value: _fixed,
+              onChanged: (v) => setState(() => _fixed = v),
+            ),
+        ],
       ),
       actionsOverflowButtonSpacing: 4,
       actions: [
         if (widget.actual != null)
           TextButton(
-            onPressed: () => Navigator.pop(context, 0),
+            onPressed: () => Navigator.pop(context, (0, _fixed)),
             style: TextButton.styleFrom(foregroundColor: context.palette.danger),
             child: const Text('Quitar tope'),
           ),
@@ -248,7 +304,7 @@ class _BudgetDialogState extends State<_BudgetDialog> {
         FilledButton(
           onPressed: () {
             final v = parseCop(_controller.text) ?? 0;
-            if (v > 0) Navigator.pop(context, v);
+            if (v > 0) Navigator.pop(context, (v, _fixed));
           },
           child: const Text('Guardar'),
         ),

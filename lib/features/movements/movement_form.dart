@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
@@ -50,7 +51,11 @@ class _MovementFormState extends ConsumerState<MovementForm> {
   int? _accountId;
   int? _toAccountId;
   int? _categoryId;
-  ExpenseType _expenseType = ExpenseType.hormiga;
+  ExpenseType _expenseType = ExpenseType.variable;
+
+  /// Si la persona ya eligió a mano, las sugerencias no le cambian la elección.
+  bool _categoryTouched = false;
+  bool _typeTouched = false;
   IncomeKind _incomeKind = IncomeKind.extra;
   String? _error;
 
@@ -67,8 +72,29 @@ class _MovementFormState extends ConsumerState<MovementForm> {
     _accountId = e?.accountId ?? widget.initialAccountId;
     _toAccountId = e?.toAccountId;
     _categoryId = e?.categoryId;
-    _expenseType = e?.expenseType ?? ExpenseType.hormiga;
+    _expenseType = e?.expenseType ?? ExpenseType.variable;
     _incomeKind = e?.incomeKind ?? IncomeKind.extra;
+    if (e == null) unawaited(_suggestFromLastExpense());
+  }
+
+  /// Gasto nuevo: sugiere la última categoría usada y el tipo que tuvo.
+  Future<void> _suggestFromLastExpense() async {
+    final last = await ref.read(reposProvider).movements.lastExpense();
+    if (!mounted || last == null) return;
+    final activa = (ref.read(categoriesProvider).value ?? const []).any((c) => c.id == last.categoryId);
+    setState(() {
+      if (!_categoryTouched && activa) _categoryId = last.categoryId;
+      if (!_typeTouched && !_categoryTouched && activa && last.expenseType != null) _expenseType = last.expenseType!;
+    });
+  }
+
+  /// Al elegir categoría: sugiere el tipo que se usó la última vez en ella
+  /// (ej. "Aporte a la casa" → Fijo, "Tinto" → Hormiga). Sin historial: Variable.
+  Future<void> _suggestTypeFor(int? categoryId) async {
+    if (categoryId == null || _typeTouched || _editing) return;
+    final last = await ref.read(reposProvider).movements.lastExpense(categoryId: categoryId);
+    if (!mounted || _typeTouched || categoryId != _categoryId) return;
+    setState(() => _expenseType = last?.expenseType ?? ExpenseType.variable);
   }
 
   @override
@@ -270,7 +296,13 @@ class _MovementFormState extends ConsumerState<MovementForm> {
                         ]),
                       ),
                   ],
-                  onChanged: (v) => setState(() => _categoryId = v),
+                  onChanged: (v) {
+                    setState(() {
+                      _categoryId = v;
+                      _categoryTouched = true;
+                    });
+                    unawaited(_suggestTypeFor(v));
+                  },
                 ),
               ),
               const SizedBox(width: 8),
@@ -279,7 +311,12 @@ class _MovementFormState extends ConsumerState<MovementForm> {
                 icon: const Icon(Icons.add_rounded),
                 onPressed: () async {
                   final id = await showCategoryEditor(context);
-                  if (id != null && mounted) setState(() => _categoryId = id);
+                  if (id == null || !mounted) return;
+                  setState(() {
+                    _categoryId = id;
+                    _categoryTouched = true;
+                  });
+                  unawaited(_suggestTypeFor(id));
                 },
               ),
             ],
@@ -295,7 +332,10 @@ class _MovementFormState extends ConsumerState<MovementForm> {
             ],
             selected: {_expenseType},
             showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() => _expenseType = s.first),
+            onSelectionChanged: (s) => setState(() {
+              _expenseType = s.first;
+              _typeTouched = true;
+            }),
           ),
         ],
         if (_kind == MovementKind.income) ...[

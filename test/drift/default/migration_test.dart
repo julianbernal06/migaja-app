@@ -13,6 +13,7 @@ import 'generated/schema.dart';
 import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
+import 'generated/schema_v4.dart' as v4;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -66,6 +67,42 @@ void main() {
         // Las tablas nuevas de v2 quedan vacías y listas para usar.
         expect(await newDb.select(newDb.budgets).get(), isEmpty);
         expect(await newDb.select(newDb.settings).get(), isEmpty);
+      },
+    );
+  });
+
+  test('v3 → v4 marca como fijos y apartados lo que creó el asistente, y nada más', () async {
+    await verifier.testWithDataIntegrity(
+      oldVersion: 3,
+      newVersion: 4,
+      createOld: v3.DatabaseAtV3.new,
+      createNew: v4.DatabaseAtV4.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) {
+        batch.insertAll(oldDb.accounts, [
+          const v3.AccountsData(id: 1, name: 'Nequi', initialBalance: 100000, archived: 0),
+          const v3.AccountsData(id: 2, name: 'Universidad', initialBalance: 0, archived: 0),
+        ]);
+        batch.insertAll(oldDb.categories, [
+          const v3.CategoriesData(id: 1, name: 'Aporte a la casa', icon: 'casa', color: 0, archived: 0),
+          const v3.CategoriesData(id: 2, name: 'Comida fuera', icon: 'comida', color: 0, archived: 0),
+        ]);
+        batch.insertAll(oldDb.budgets, [
+          const v3.BudgetsData(id: 1, categoryId: 1, amount: 900000),
+          const v3.BudgetsData(id: 2, categoryId: 2, amount: 120000),
+          const v3.BudgetsData(id: 3, expenseType: 'hormiga', amount: 85000),
+        ]);
+      },
+      validateItems: (newDb) async {
+        expect(await newDb.select(newDb.accounts).get(), [
+          const v4.AccountsData(id: 1, name: 'Nequi', initialBalance: 100000, archived: 0, reserved: 0),
+          const v4.AccountsData(id: 2, name: 'Universidad', initialBalance: 0, archived: 0, reserved: 1),
+        ]);
+        expect(await newDb.select(newDb.budgets).get(), [
+          const v4.BudgetsData(id: 1, categoryId: 1, amount: 900000, fixed: 1),
+          const v4.BudgetsData(id: 2, categoryId: 2, amount: 120000, fixed: 0),
+          const v4.BudgetsData(id: 3, expenseType: 'hormiga', amount: 85000, fixed: 0),
+        ]);
       },
     );
   });

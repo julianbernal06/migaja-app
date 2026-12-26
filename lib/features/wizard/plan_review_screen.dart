@@ -221,6 +221,7 @@ class _LineTile extends StatelessWidget {
       leading: IconBadge(iconFor(line.icon), color: Color(line.color)),
       title: Row(children: [
         Expanded(child: Text('${line.name}$etiqueta', style: context.text.titleSmall)),
+        const SizedBox(width: 12),
         Text(
           '${line.estimated ? '~' : ''}${formatCop(line.amount)}',
           style: context.text.titleSmall?.copyWith(fontFeatures: tabularFigures),

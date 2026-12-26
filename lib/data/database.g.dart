@@ -61,8 +61,29 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _reservedMeta = const VerificationMeta(
+    'reserved',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, name, initialBalance, archived];
+  late final GeneratedColumn<bool> reserved = GeneratedColumn<bool>(
+    'reserved',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("reserved" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    initialBalance,
+    archived,
+    reserved,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -101,6 +122,12 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
         archived.isAcceptableOrUnknown(data['archived']!, _archivedMeta),
       );
     }
+    if (data.containsKey('reserved')) {
+      context.handle(
+        _reservedMeta,
+        reserved.isAcceptableOrUnknown(data['reserved']!, _reservedMeta),
+      );
+    }
     return context;
   }
 
@@ -126,6 +153,10 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
         DriftSqlType.bool,
         data['${effectivePrefix}archived'],
       )!,
+      reserved: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}reserved'],
+      )!,
     );
   }
 
@@ -142,11 +173,16 @@ class Account extends DataClass implements Insertable<Account> {
 
   /// Las cuentas con movimientos no se borran, se archivan.
   final bool archived;
+
+  /// Cuenta de apartado o ahorro (v4): su plata no cuenta como "disponible"
+  /// para el día a día.
+  final bool reserved;
   const Account({
     required this.id,
     required this.name,
     required this.initialBalance,
     required this.archived,
+    required this.reserved,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -155,6 +191,7 @@ class Account extends DataClass implements Insertable<Account> {
     map['name'] = Variable<String>(name);
     map['initial_balance'] = Variable<int>(initialBalance);
     map['archived'] = Variable<bool>(archived);
+    map['reserved'] = Variable<bool>(reserved);
     return map;
   }
 
@@ -164,6 +201,7 @@ class Account extends DataClass implements Insertable<Account> {
       name: Value(name),
       initialBalance: Value(initialBalance),
       archived: Value(archived),
+      reserved: Value(reserved),
     );
   }
 
@@ -177,6 +215,7 @@ class Account extends DataClass implements Insertable<Account> {
       name: serializer.fromJson<String>(json['name']),
       initialBalance: serializer.fromJson<int>(json['initialBalance']),
       archived: serializer.fromJson<bool>(json['archived']),
+      reserved: serializer.fromJson<bool>(json['reserved']),
     );
   }
   @override
@@ -187,6 +226,7 @@ class Account extends DataClass implements Insertable<Account> {
       'name': serializer.toJson<String>(name),
       'initialBalance': serializer.toJson<int>(initialBalance),
       'archived': serializer.toJson<bool>(archived),
+      'reserved': serializer.toJson<bool>(reserved),
     };
   }
 
@@ -195,11 +235,13 @@ class Account extends DataClass implements Insertable<Account> {
     String? name,
     int? initialBalance,
     bool? archived,
+    bool? reserved,
   }) => Account(
     id: id ?? this.id,
     name: name ?? this.name,
     initialBalance: initialBalance ?? this.initialBalance,
     archived: archived ?? this.archived,
+    reserved: reserved ?? this.reserved,
   );
   Account copyWithCompanion(AccountsCompanion data) {
     return Account(
@@ -209,6 +251,7 @@ class Account extends DataClass implements Insertable<Account> {
           ? data.initialBalance.value
           : this.initialBalance,
       archived: data.archived.present ? data.archived.value : this.archived,
+      reserved: data.reserved.present ? data.reserved.value : this.reserved,
     );
   }
 
@@ -218,13 +261,14 @@ class Account extends DataClass implements Insertable<Account> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('initialBalance: $initialBalance, ')
-          ..write('archived: $archived')
+          ..write('archived: $archived, ')
+          ..write('reserved: $reserved')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, initialBalance, archived);
+  int get hashCode => Object.hash(id, name, initialBalance, archived, reserved);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -232,7 +276,8 @@ class Account extends DataClass implements Insertable<Account> {
           other.id == this.id &&
           other.name == this.name &&
           other.initialBalance == this.initialBalance &&
-          other.archived == this.archived);
+          other.archived == this.archived &&
+          other.reserved == this.reserved);
 }
 
 class AccountsCompanion extends UpdateCompanion<Account> {
@@ -240,29 +285,34 @@ class AccountsCompanion extends UpdateCompanion<Account> {
   final Value<String> name;
   final Value<int> initialBalance;
   final Value<bool> archived;
+  final Value<bool> reserved;
   const AccountsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.initialBalance = const Value.absent(),
     this.archived = const Value.absent(),
+    this.reserved = const Value.absent(),
   });
   AccountsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
     this.initialBalance = const Value.absent(),
     this.archived = const Value.absent(),
+    this.reserved = const Value.absent(),
   }) : name = Value(name);
   static Insertable<Account> custom({
     Expression<int>? id,
     Expression<String>? name,
     Expression<int>? initialBalance,
     Expression<bool>? archived,
+    Expression<bool>? reserved,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (initialBalance != null) 'initial_balance': initialBalance,
       if (archived != null) 'archived': archived,
+      if (reserved != null) 'reserved': reserved,
     });
   }
 
@@ -271,12 +321,14 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     Value<String>? name,
     Value<int>? initialBalance,
     Value<bool>? archived,
+    Value<bool>? reserved,
   }) {
     return AccountsCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       initialBalance: initialBalance ?? this.initialBalance,
       archived: archived ?? this.archived,
+      reserved: reserved ?? this.reserved,
     );
   }
 
@@ -295,6 +347,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     if (archived.present) {
       map['archived'] = Variable<bool>(archived.value);
     }
+    if (reserved.present) {
+      map['reserved'] = Variable<bool>(reserved.value);
+    }
     return map;
   }
 
@@ -304,7 +359,8 @@ class AccountsCompanion extends UpdateCompanion<Account> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('initialBalance: $initialBalance, ')
-          ..write('archived: $archived')
+          ..write('archived: $archived, ')
+          ..write('reserved: $reserved')
           ..write(')'))
         .toString();
   }
@@ -1354,8 +1410,27 @@ class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _fixedMeta = const VerificationMeta('fixed');
   @override
-  List<GeneratedColumn> get $columns => [id, categoryId, expenseType, amount];
+  late final GeneratedColumn<bool> fixed = GeneratedColumn<bool>(
+    'fixed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("fixed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    categoryId,
+    expenseType,
+    amount,
+    fixed,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1385,6 +1460,12 @@ class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
     } else if (isInserting) {
       context.missing(_amountMeta);
     }
+    if (data.containsKey('fixed')) {
+      context.handle(
+        _fixedMeta,
+        fixed.isAcceptableOrUnknown(data['fixed']!, _fixedMeta),
+      );
+    }
     return context;
   }
 
@@ -1412,6 +1493,10 @@ class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
         DriftSqlType.int,
         data['${effectivePrefix}amount'],
       )!,
+      fixed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}fixed'],
+      )!,
     );
   }
 
@@ -1431,11 +1516,16 @@ class Budget extends DataClass implements Insertable<Budget> {
   final int? categoryId;
   final ExpenseType? expenseType;
   final int amount;
+
+  /// Gasto fijo (v4): aporte, cuotas, celular... Se paga sí o sí, así que no
+  /// entra en el cálculo de "cuánto puedes gastar al día".
+  final bool fixed;
   const Budget({
     required this.id,
     this.categoryId,
     this.expenseType,
     required this.amount,
+    required this.fixed,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1450,6 +1540,7 @@ class Budget extends DataClass implements Insertable<Budget> {
       );
     }
     map['amount'] = Variable<int>(amount);
+    map['fixed'] = Variable<bool>(fixed);
     return map;
   }
 
@@ -1463,6 +1554,7 @@ class Budget extends DataClass implements Insertable<Budget> {
           ? const Value.absent()
           : Value(expenseType),
       amount: Value(amount),
+      fixed: Value(fixed),
     );
   }
 
@@ -1478,6 +1570,7 @@ class Budget extends DataClass implements Insertable<Budget> {
         serializer.fromJson<String?>(json['expenseType']),
       ),
       amount: serializer.fromJson<int>(json['amount']),
+      fixed: serializer.fromJson<bool>(json['fixed']),
     );
   }
   @override
@@ -1490,6 +1583,7 @@ class Budget extends DataClass implements Insertable<Budget> {
         $BudgetsTable.$converterexpenseTypen.toJson(expenseType),
       ),
       'amount': serializer.toJson<int>(amount),
+      'fixed': serializer.toJson<bool>(fixed),
     };
   }
 
@@ -1498,11 +1592,13 @@ class Budget extends DataClass implements Insertable<Budget> {
     Value<int?> categoryId = const Value.absent(),
     Value<ExpenseType?> expenseType = const Value.absent(),
     int? amount,
+    bool? fixed,
   }) => Budget(
     id: id ?? this.id,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
     expenseType: expenseType.present ? expenseType.value : this.expenseType,
     amount: amount ?? this.amount,
+    fixed: fixed ?? this.fixed,
   );
   Budget copyWithCompanion(BudgetsCompanion data) {
     return Budget(
@@ -1514,6 +1610,7 @@ class Budget extends DataClass implements Insertable<Budget> {
           ? data.expenseType.value
           : this.expenseType,
       amount: data.amount.present ? data.amount.value : this.amount,
+      fixed: data.fixed.present ? data.fixed.value : this.fixed,
     );
   }
 
@@ -1523,13 +1620,14 @@ class Budget extends DataClass implements Insertable<Budget> {
           ..write('id: $id, ')
           ..write('categoryId: $categoryId, ')
           ..write('expenseType: $expenseType, ')
-          ..write('amount: $amount')
+          ..write('amount: $amount, ')
+          ..write('fixed: $fixed')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, categoryId, expenseType, amount);
+  int get hashCode => Object.hash(id, categoryId, expenseType, amount, fixed);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1537,7 +1635,8 @@ class Budget extends DataClass implements Insertable<Budget> {
           other.id == this.id &&
           other.categoryId == this.categoryId &&
           other.expenseType == this.expenseType &&
-          other.amount == this.amount);
+          other.amount == this.amount &&
+          other.fixed == this.fixed);
 }
 
 class BudgetsCompanion extends UpdateCompanion<Budget> {
@@ -1545,29 +1644,34 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
   final Value<int?> categoryId;
   final Value<ExpenseType?> expenseType;
   final Value<int> amount;
+  final Value<bool> fixed;
   const BudgetsCompanion({
     this.id = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.expenseType = const Value.absent(),
     this.amount = const Value.absent(),
+    this.fixed = const Value.absent(),
   });
   BudgetsCompanion.insert({
     this.id = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.expenseType = const Value.absent(),
     required int amount,
+    this.fixed = const Value.absent(),
   }) : amount = Value(amount);
   static Insertable<Budget> custom({
     Expression<int>? id,
     Expression<int>? categoryId,
     Expression<String>? expenseType,
     Expression<int>? amount,
+    Expression<bool>? fixed,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (categoryId != null) 'category_id': categoryId,
       if (expenseType != null) 'expense_type': expenseType,
       if (amount != null) 'amount': amount,
+      if (fixed != null) 'fixed': fixed,
     });
   }
 
@@ -1576,12 +1680,14 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
     Value<int?>? categoryId,
     Value<ExpenseType?>? expenseType,
     Value<int>? amount,
+    Value<bool>? fixed,
   }) {
     return BudgetsCompanion(
       id: id ?? this.id,
       categoryId: categoryId ?? this.categoryId,
       expenseType: expenseType ?? this.expenseType,
       amount: amount ?? this.amount,
+      fixed: fixed ?? this.fixed,
     );
   }
 
@@ -1602,6 +1708,9 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
     if (amount.present) {
       map['amount'] = Variable<int>(amount.value);
     }
+    if (fixed.present) {
+      map['fixed'] = Variable<bool>(fixed.value);
+    }
     return map;
   }
 
@@ -1611,7 +1720,8 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
           ..write('id: $id, ')
           ..write('categoryId: $categoryId, ')
           ..write('expenseType: $expenseType, ')
-          ..write('amount: $amount')
+          ..write('amount: $amount, ')
+          ..write('fixed: $fixed')
           ..write(')'))
         .toString();
   }
@@ -1868,12 +1978,14 @@ typedef $$AccountsTableCreateCompanionBuilder = AccountsCompanion Function({
   required String name,
   Value<int> initialBalance,
   Value<bool> archived,
+  Value<bool> reserved,
 });
 typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
   Value<int> id,
   Value<String> name,
   Value<int> initialBalance,
   Value<bool> archived,
+  Value<bool> reserved,
 });
 
 class $$AccountsTableFilterComposer
@@ -1902,6 +2014,11 @@ class $$AccountsTableFilterComposer
 
   ColumnFilters<bool> get archived => $composableBuilder(
     column: $table.archived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get reserved => $composableBuilder(
+    column: $table.reserved,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1934,6 +2051,11 @@ class $$AccountsTableOrderingComposer
     column: $table.archived,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get reserved => $composableBuilder(
+    column: $table.reserved,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AccountsTableAnnotationComposer
@@ -1958,6 +2080,9 @@ class $$AccountsTableAnnotationComposer
 
   GeneratedColumn<bool> get archived =>
       $composableBuilder(column: $table.archived, builder: (column) => column);
+
+  GeneratedColumn<bool> get reserved =>
+      $composableBuilder(column: $table.reserved, builder: (column) => column);
 }
 
 class $$AccountsTableTableManager
@@ -1992,11 +2117,13 @@ class $$AccountsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<int> initialBalance = const Value.absent(),
                 Value<bool> archived = const Value.absent(),
+                Value<bool> reserved = const Value.absent(),
               }) => AccountsCompanion(
                 id: id,
                 name: name,
                 initialBalance: initialBalance,
                 archived: archived,
+                reserved: reserved,
               ),
           createCompanionCallback:
               ({
@@ -2004,11 +2131,13 @@ class $$AccountsTableTableManager
                 required String name,
                 Value<int> initialBalance = const Value.absent(),
                 Value<bool> archived = const Value.absent(),
+                Value<bool> reserved = const Value.absent(),
               }) => AccountsCompanion.insert(
                 id: id,
                 name: name,
                 initialBalance: initialBalance,
                 archived: archived,
+                reserved: reserved,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -3021,12 +3150,14 @@ typedef $$BudgetsTableCreateCompanionBuilder = BudgetsCompanion Function({
   Value<int?> categoryId,
   Value<ExpenseType?> expenseType,
   required int amount,
+  Value<bool> fixed,
 });
 typedef $$BudgetsTableUpdateCompanionBuilder = BudgetsCompanion Function({
   Value<int> id,
   Value<int?> categoryId,
   Value<ExpenseType?> expenseType,
   Value<int> amount,
+  Value<bool> fixed,
 });
 
 final class $$BudgetsTableReferences
@@ -3073,6 +3204,11 @@ class $$BudgetsTableFilterComposer
 
   ColumnFilters<int> get amount => $composableBuilder(
     column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get fixed => $composableBuilder(
+    column: $table.fixed,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3124,6 +3260,11 @@ class $$BudgetsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get fixed => $composableBuilder(
+    column: $table.fixed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CategoriesTableOrderingComposer get categoryId {
     final $$CategoriesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3168,6 +3309,9 @@ class $$BudgetsTableAnnotationComposer
 
   GeneratedColumn<int> get amount =>
       $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<bool> get fixed =>
+      $composableBuilder(column: $table.fixed, builder: (column) => column);
 
   $$CategoriesTableAnnotationComposer get categoryId {
     final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
@@ -3225,11 +3369,13 @@ class $$BudgetsTableTableManager
                 Value<int?> categoryId = const Value.absent(),
                 Value<ExpenseType?> expenseType = const Value.absent(),
                 Value<int> amount = const Value.absent(),
+                Value<bool> fixed = const Value.absent(),
               }) => BudgetsCompanion(
                 id: id,
                 categoryId: categoryId,
                 expenseType: expenseType,
                 amount: amount,
+                fixed: fixed,
               ),
           createCompanionCallback:
               ({
@@ -3237,11 +3383,13 @@ class $$BudgetsTableTableManager
                 Value<int?> categoryId = const Value.absent(),
                 Value<ExpenseType?> expenseType = const Value.absent(),
                 required int amount,
+                Value<bool> fixed = const Value.absent(),
               }) => BudgetsCompanion.insert(
                 id: id,
                 categoryId: categoryId,
                 expenseType: expenseType,
                 amount: amount,
+                fixed: fixed,
               ),
           withReferenceMapper: (p0) => p0
               .map(

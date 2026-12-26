@@ -58,7 +58,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final balances = ref.watch(balancesProvider);
     final monthMovements = ref.watch(monthMovementsProvider).where((m) => !_hidden.contains(m.id)).toList();
     final summary = MonthSummary.of(monthMovements);
-    final totalBalance = balances.values.fold(0, (sum, b) => sum + b);
+    // Disponible = cuentas de uso diario. Lo apartado (matrícula, ahorro...)
+    // se muestra aparte: no es plata para gastar.
+    var disponible = 0, apartado = 0;
+    for (final a in accounts) {
+      if (a.reserved) {
+        apartado += balances[a.id] ?? 0;
+      } else {
+        disponible += balances[a.id] ?? 0;
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -90,7 +99,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: _BalanceCard(total: totalBalance, accounts: accounts, balances: balances),
+            child: _BalanceCard(total: disponible, reserved: apartado, accounts: accounts, balances: balances),
           ),
           _MonthSelector(month: month),
           Padding(
@@ -216,10 +225,11 @@ class _MenuButton extends StatelessWidget {
       );
 }
 
-/// Tarjeta principal: saldo total y saldo por cuenta.
+/// Tarjeta principal: saldo disponible, lo apartado y el saldo por cuenta.
 class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({required this.total, required this.accounts, required this.balances});
+  const _BalanceCard({required this.total, required this.reserved, required this.accounts, required this.balances});
   final int total;
+  final int reserved;
   final List<Account> accounts;
   final Map<int, int> balances;
 
@@ -249,6 +259,18 @@ class _BalanceCard extends StatelessWidget {
               style: context.text.displaySmall?.copyWith(color: p.onHero, fontFeatures: tabularFigures),
             ),
           ),
+          if (accounts.any((a) => a.reserved))
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(children: [
+                Icon(Icons.savings_outlined, size: 16, color: p.onHero.withValues(alpha: 0.8)),
+                const SizedBox(width: 6),
+                Text(
+                  'Apartado: ${formatCop(reserved)}',
+                  style: context.text.labelLarge?.copyWith(color: p.onHero.withValues(alpha: 0.8), fontFeatures: tabularFigures),
+                ),
+              ]),
+            ),
           if (accounts.isNotEmpty) ...[
             const SizedBox(height: 16),
             SingleChildScrollView(
@@ -263,10 +285,16 @@ class _BalanceCard extends StatelessWidget {
                         color: p.onHero.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
-                      child: Text(
-                        '${acc.name} · ${formatCop(balances[acc.id] ?? 0)}',
-                        style: context.text.labelMedium?.copyWith(color: p.onHero, fontFeatures: tabularFigures),
-                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (acc.reserved) ...[
+                          Icon(Icons.savings_outlined, size: 14, color: p.onHero),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          '${acc.name} · ${formatCop(balances[acc.id] ?? 0)}',
+                          style: context.text.labelMedium?.copyWith(color: p.onHero, fontFeatures: tabularFigures),
+                        ),
+                      ]),
                     ),
                 ],
               ),

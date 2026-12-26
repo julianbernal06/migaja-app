@@ -28,6 +28,14 @@ class CategoriesRepository {
       (_db.update(_db.categories)..where((c) => c.id.equals(id)))
           .write(CategoriesCompanion(name: Value(name), icon: Value(icon), color: Value(color)));
 
+  /// ¿Algún gasto usa esta categoría?
+  Future<bool> hasMovements(int id) async =>
+      await (_db.select(_db.movements)
+            ..where((m) => m.categoryId.equals(id))
+            ..limit(1))
+          .getSingleOrNull() !=
+      null;
+
   Future<void> unarchive(int id) => (_db.update(_db.categories)..where((c) => c.id.equals(id)))
       .write(const CategoriesCompanion(archived: Value(false)));
 

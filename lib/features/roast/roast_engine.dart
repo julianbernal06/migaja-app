@@ -127,7 +127,9 @@ Roast? pickRoast(RoastInput i, {Random? random}) {
   final triggers = <RoastTrigger>[];
 
   // 1. Presupuestos que este gasto acaba de cruzar.
-  for (final b in i.budgets.where((b) => budgetApplies(b, m))) {
+  // Los topes fijos (aporte, cuotas...) no se comentan: pagarlos completos
+  // es lo esperado, no un exceso.
+  for (final b in i.budgets.where((b) => !b.fixed && budgetApplies(b, m))) {
     final after = i.monthMovements.where((x) => budgetApplies(b, x)).fold(0, (s, x) => s + x.amount);
     final before = after - m.amount;
     final nombre = b.expenseType == ExpenseType.hormiga ? 'antojos' : (i.category?.name ?? 'esa categoría');
@@ -165,7 +167,7 @@ Roast? pickRoast(RoastInput i, {Random? random}) {
   // 3. Antojo o domicilio de noche (solo si es de hoy, no uno registrado después).
   final deNoche = m.date.hour >= 22 || m.date.hour < 5;
   if (deNoche && _sameDay(m.date, i.now) && (isHormiga || isEatingOut || _mentions(text, _deliveryWords))) {
-    triggers.add(RoastTrigger.lateNight);
+    triggers.add(_mentions(text, _deliveryWords) ? RoastTrigger.lateNightDelivery : RoastTrigger.lateNight);
   }
 
   // 4. Fugas por tipo de compra.

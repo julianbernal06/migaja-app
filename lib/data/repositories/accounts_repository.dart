@@ -21,9 +21,13 @@ class AccountsRepository {
     return (await active()).where((a) => a.name.toLowerCase() == lower).firstOrNull;
   }
 
-  Future<int> add(String name, int initialBalance) => _db
-      .into(_db.accounts)
-      .insert(AccountsCompanion.insert(name: name, initialBalance: Value(initialBalance)));
+  /// [reserved]: cuenta de apartado o ahorro (no cuenta como disponible).
+  Future<int> add(String name, int initialBalance, {bool reserved = false}) => _db.into(_db.accounts).insert(
+        AccountsCompanion.insert(name: name, initialBalance: Value(initialBalance), reserved: Value(reserved)),
+      );
+
+  Future<void> setReserved(int id, bool reserved) =>
+      (_db.update(_db.accounts)..where((a) => a.id.equals(id))).write(AccountsCompanion(reserved: Value(reserved)));
 
   /// Sin movimientos se borra; con movimientos se archiva para no perder
   /// historial. Devuelve `true` si se archivó.

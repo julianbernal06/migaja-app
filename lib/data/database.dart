@@ -24,6 +24,10 @@ class Accounts extends Table {
 
   /// Las cuentas con movimientos no se borran, se archivan.
   BoolColumn get archived => boolean().withDefault(const Constant(false))();
+
+  /// Cuenta de apartado o ahorro (v4): su plata no cuenta como "disponible"
+  /// para el día a día.
+  BoolColumn get reserved => boolean().withDefault(const Constant(false))();
 }
 
 /// Categorías de gasto que el usuario crea y edita.
@@ -85,6 +89,10 @@ class Budgets extends Table {
   TextColumn get expenseType => textEnum<ExpenseType>().nullable().unique()();
   IntColumn get amount => integer()();
 
+  /// Gasto fijo (v4): aporte, cuotas, celular... Se paga sí o sí, así que no
+  /// entra en el cálculo de "cuánto puedes gastar al día".
+  BoolColumn get fixed => boolean().withDefault(const Constant(false))();
+
   @override
   List<String> get customConstraints => [
         // exactamente uno de los dos
@@ -111,11 +119,12 @@ class AppDatabase extends _$AppDatabase {
   /// - v1: cuentas, categorías, movimientos.
   /// - v2: presupuestos y ajustes.
   /// - v3: índices en movimientos.
+  /// - v4: cuentas de apartado y topes fijos.
   ///
   /// Para cambiar el esquema: subir este número, agregar el paso en
   /// `onUpgrade` y correr `dart run drift_dev make-migrations` (ver README).
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -134,6 +143,22 @@ class AppDatabase extends _$AppDatabase {
             await m.createIndex(schema.movementsAccount);
             await m.createIndex(schema.movementsToAccount);
             await m.createIndex(schema.movementsCategory);
+          },
+          from3To4: (m, schema) async {
+            await m.addColumn(schema.accounts, schema.accounts.reserved);
+            await m.addColumn(schema.budgets, schema.budgets.fixed);
+            // Quien usó el asistente en v3 tiene cuentas y topes creados por él:
+            // se reconocen por su nombre y se marcan, para no tener que
+            // repetir el asistente. Lo creado a mano no se toca.
+            await customStatement(
+              "UPDATE accounts SET reserved = 1 WHERE name IN "
+              "('Ahorro', 'Universidad', 'Apartado moto', 'Apartado carro')",
+            );
+            await customStatement(
+              "UPDATE budgets SET fixed = 1 WHERE category_id IN (SELECT id FROM categories WHERE name IN "
+              "('Aporte a la casa', 'Arriendo', 'Vivienda', 'Servicios Públicos', 'Mercado', 'Celular', "
+              "'Transporte', 'Moto', 'Carro', 'Universidad', 'Deudas'))",
+            );
           },
         ),
         beforeOpen: (details) async {
