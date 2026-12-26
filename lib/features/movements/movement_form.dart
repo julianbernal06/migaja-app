@@ -51,7 +51,8 @@ class _MovementFormState extends ConsumerState<MovementForm> {
   int? _accountId;
   int? _toAccountId;
   int? _categoryId;
-  ExpenseType _expenseType = ExpenseType.variable;
+  /// ¿Es un antojo? (Si la categoría es fija, se ignora: el gasto es fijo.)
+  bool _hormiga = false;
 
   /// Si la persona ya eligió a mano, las sugerencias no le cambian la elección.
   bool _categoryTouched = false;
@@ -72,30 +73,39 @@ class _MovementFormState extends ConsumerState<MovementForm> {
     _accountId = e?.accountId ?? widget.initialAccountId;
     _toAccountId = e?.toAccountId;
     _categoryId = e?.categoryId;
-    _expenseType = e?.expenseType ?? ExpenseType.variable;
+    _hormiga = e?.expenseType == ExpenseType.hormiga;
     _incomeKind = e?.incomeKind ?? IncomeKind.extra;
     if (e == null) unawaited(_suggestFromLastExpense());
   }
 
-  /// Gasto nuevo: sugiere la última categoría usada y el tipo que tuvo.
+  /// Gasto nuevo: sugiere la última categoría usada y si fue antojo.
   Future<void> _suggestFromLastExpense() async {
     final last = await ref.read(reposProvider).movements.lastExpense();
     if (!mounted || last == null) return;
     final activa = (ref.read(categoriesProvider).value ?? const []).any((c) => c.id == last.categoryId);
     setState(() {
       if (!_categoryTouched && activa) _categoryId = last.categoryId;
-      if (!_typeTouched && !_categoryTouched && activa && last.expenseType != null) _expenseType = last.expenseType!;
+      if (!_typeTouched && !_categoryTouched && activa) _hormiga = last.expenseType == ExpenseType.hormiga;
     });
   }
 
-  /// Al elegir categoría: sugiere el tipo que se usó la última vez en ella
-  /// (ej. "Aporte a la casa" → Fijo, "Tinto" → Hormiga). Sin historial: Variable.
+  /// Al elegir categoría: marca "antojo" si el último gasto de esa categoría
+  /// lo fue (ej. "Comida fuera" con tintos). Sin historial: sin marcar.
   Future<void> _suggestTypeFor(int? categoryId) async {
     if (categoryId == null || _typeTouched || _editing) return;
     final last = await ref.read(reposProvider).movements.lastExpense(categoryId: categoryId);
     if (!mounted || _typeTouched || categoryId != _categoryId) return;
-    setState(() => _expenseType = last?.expenseType ?? ExpenseType.variable);
+    setState(() => _hormiga = last?.expenseType == ExpenseType.hormiga);
   }
+
+  /// El tipo del gasto sale de la categoría y de la casilla de antojo.
+  ExpenseType _expenseTypeFor(ExpenseCategory? category) {
+    if (category?.fixed ?? false) return ExpenseType.fijo;
+    return _hormiga ? ExpenseType.hormiga : ExpenseType.variable;
+  }
+
+  bool _categoryIsFixed(List<ExpenseCategory> categories) =>
+      categories.where((c) => c.id == _categoryId).firstOrNull?.fixed ?? false;
 
   @override
   void dispose() {
@@ -146,7 +156,7 @@ class _MovementFormState extends ConsumerState<MovementForm> {
         accountId: _accountId!,
         toAccountId: _toAccountId,
         categoryId: _categoryId,
-        expenseType: _expenseType,
+        expenseType: _expenseTypeFor(ref.read(allCategoriesProvider).value?[_categoryId]),
         incomeKind: _incomeKind,
       ),
     );
@@ -321,22 +331,30 @@ class _MovementFormState extends ConsumerState<MovementForm> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Text('Tipo de gasto', style: label),
-          const SizedBox(height: 8),
-          SegmentedButton<ExpenseType>(
-            segments: const [
-              ButtonSegment(value: ExpenseType.fijo, label: Text('Fijo')),
-              ButtonSegment(value: ExpenseType.variable, label: Text('Variable')),
-              ButtonSegment(value: ExpenseType.hormiga, label: Text('Hormiga')),
-            ],
-            selected: {_expenseType},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() {
-              _expenseType = s.first;
-              _typeTouched = true;
-            }),
-          ),
+          const SizedBox(height: 12),
+          // Fijo o variable lo decide la categoría; aquí solo se marca si es antojo.
+          if (_categoryIsFixed(categories))
+            InfoBanner(
+              color: p.chartFijo,
+              icon: Icons.lock_outline_rounded,
+              child: const Text('Gasto fijo: se paga cada mes.'),
+            )
+          else
+            Material(
+              color: _hormiga ? p.hormiga.withValues(alpha: 0.12) : context.colors.surfaceContainer,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              clipBehavior: Clip.antiAlias,
+              child: CheckboxListTile(
+                value: _hormiga,
+                onChanged: (v) => setState(() {
+                  _hormiga = v ?? false;
+                  _typeTouched = true;
+                }),
+                title: const Text('☕ Es un antojo (gasto hormiga)'),
+                subtitle: const Text('Tintos, snacks, mecato... cuenta para tu tope de antojos.'),
+                controlAffinity: ListTileControlAffinity.trailing,
+              ),
+            ),
         ],
         if (_kind == MovementKind.income) ...[
           const SizedBox(height: 16),

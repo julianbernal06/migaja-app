@@ -14,6 +14,7 @@ import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
+import 'generated/schema_v5.dart' as v5;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -102,6 +103,43 @@ void main() {
           const v4.BudgetsData(id: 1, categoryId: 1, amount: 900000, fixed: 1),
           const v4.BudgetsData(id: 2, categoryId: 2, amount: 120000, fixed: 0),
           const v4.BudgetsData(id: 3, expenseType: 'hormiga', amount: 85000, fixed: 0),
+        ]);
+      },
+    );
+  });
+
+  test('v4 → v5 pasa lo fijo de los topes a las categorías', () async {
+    await verifier.testWithDataIntegrity(
+      oldVersion: 4,
+      newVersion: 5,
+      createOld: v4.DatabaseAtV4.new,
+      createNew: v5.DatabaseAtV5.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) {
+        batch.insertAll(oldDb.categories, [
+          const v4.CategoriesData(id: 1, name: 'Moto', icon: 'moto', color: 0, archived: 0), // tope fijo
+          const v4.CategoriesData(id: 2, name: 'Comida fuera', icon: 'comida', color: 0, archived: 0), // tope flexible
+          const v4.CategoriesData(id: 3, name: 'Arriendo', icon: 'casa', color: 0, archived: 0), // fija de fábrica
+          const v4.CategoriesData(id: 4, name: 'Ocio', icon: 'ocio', color: 0, archived: 0), // sin tope
+        ]);
+        batch.insertAll(oldDb.budgets, [
+          const v4.BudgetsData(id: 1, categoryId: 1, amount: 160000, fixed: 1),
+          const v4.BudgetsData(id: 2, categoryId: 2, amount: 120000, fixed: 0),
+          const v4.BudgetsData(id: 3, expenseType: 'hormiga', amount: 85000, fixed: 0),
+        ]);
+      },
+      validateItems: (newDb) async {
+        expect(await newDb.select(newDb.categories).get(), [
+          const v5.CategoriesData(id: 1, name: 'Moto', icon: 'moto', color: 0, archived: 0, fixed: 1),
+          const v5.CategoriesData(id: 2, name: 'Comida fuera', icon: 'comida', color: 0, archived: 0, fixed: 0),
+          const v5.CategoriesData(id: 3, name: 'Arriendo', icon: 'casa', color: 0, archived: 0, fixed: 1),
+          const v5.CategoriesData(id: 4, name: 'Ocio', icon: 'ocio', color: 0, archived: 0, fixed: 0),
+        ]);
+        // Los topes se conservan (ya sin la columna "fixed").
+        expect(await newDb.select(newDb.budgets).get(), [
+          const v5.BudgetsData(id: 1, categoryId: 1, amount: 160000),
+          const v5.BudgetsData(id: 2, categoryId: 2, amount: 120000),
+          const v5.BudgetsData(id: 3, expenseType: 'hormiga', amount: 85000),
         ]);
       },
     );

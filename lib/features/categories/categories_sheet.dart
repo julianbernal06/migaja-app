@@ -41,6 +41,7 @@ class _CategoriesSheet extends ConsumerWidget {
                   contentPadding: const EdgeInsets.only(left: 16, right: 4),
                   leading: IconBadge(iconFor(c.icon), color: Color(c.color)),
                   title: Text(c.name),
+                  subtitle: Text(c.fixed ? 'Gasto fijo' : 'Variable'),
                   onTap: () => showCategoryEditor(context, existing: c),
                   trailing: IconButton(
                     icon: Icon(Icons.delete_outline_rounded, color: context.palette.danger),
@@ -90,6 +91,7 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
   late final TextEditingController _name = TextEditingController(text: widget.existing?.name ?? '');
   late String _icon = widget.existing?.icon ?? 'otro';
   late int _color = widget.existing?.color ?? categoryColors.first;
+  late bool _fixed = widget.existing?.fixed ?? false;
   String? _error;
 
   @override
@@ -115,8 +117,8 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
     final navigator = Navigator.of(context);
     final existing = widget.existing;
     final id = await guard(ScaffoldMessenger.of(context), () async {
-      if (existing == null) return repo.categories.add(name, _icon, _color);
-      await repo.categories.update(existing.id, name: name, icon: _icon, color: _color);
+      if (existing == null) return repo.categories.add(name, _icon, _color, fixed: _fixed);
+      await repo.categories.update(existing.id, name: name, icon: _icon, color: _color, fixed: _fixed);
       return existing.id;
     });
     if (id != null) navigator.pop(id);
@@ -146,6 +148,14 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
               maxLength: 40,
               decoration: InputDecoration(labelText: 'Nombre (ej. Gimnasio)', errorText: _error),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Gasto fijo'),
+              subtitle: const Text('Se paga cada mes sí o sí (arriendo, cuotas, moto...).'),
+              value: _fixed,
+              onChanged: (v) => setState(() => _fixed = v),
+            ),
+            const SizedBox(height: 8),
             Text('Ícono', style: label),
             const SizedBox(height: 8),
             Wrap(

@@ -1,7 +1,7 @@
 name: gastos_hormiga
 description: "Control de gastos personales y presupuesto, con foco en los gastos hormiga."
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: ^3.13.7

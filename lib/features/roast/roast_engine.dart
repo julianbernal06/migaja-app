@@ -127,9 +127,10 @@ Roast? pickRoast(RoastInput i, {Random? random}) {
   final triggers = <RoastTrigger>[];
 
   // 1. Presupuestos que este gasto acaba de cruzar.
-  // Los topes fijos (aporte, cuotas...) no se comentan: pagarlos completos
+  // Los topes de categorías fijas (arriendo, cuotas...) no se comentan: pagarlos completos
   // es lo esperado, no un exceso.
-  for (final b in i.budgets.where((b) => !b.fixed && budgetApplies(b, m))) {
+  final categoriaFija = i.category?.fixed ?? false;
+  for (final b in i.budgets.where((b) => !(b.categoryId != null && categoriaFija) && budgetApplies(b, m))) {
     final after = i.monthMovements.where((x) => budgetApplies(b, x)).fold(0, (s, x) => s + x.amount);
     final before = after - m.amount;
     final nombre = b.expenseType == ExpenseType.hormiga ? 'antojos' : (i.category?.name ?? 'esa categoría');

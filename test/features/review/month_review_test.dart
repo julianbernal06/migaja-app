@@ -6,9 +6,9 @@ void main() {
   final nov = DateTime(2026, 11);
   var id = 1;
   const cats = {
-    1: ExpenseCategory(id: 1, name: 'Comida fuera', icon: 'comida', color: 0, archived: false),
-    2: ExpenseCategory(id: 2, name: 'Salidas', icon: 'ocio', color: 0, archived: false),
-    3: ExpenseCategory(id: 3, name: 'Mascota', icon: 'mascota', color: 0, archived: false),
+    1: ExpenseCategory(id: 1, name: 'Comida fuera', icon: 'comida', color: 0, archived: false, fixed: false),
+    2: ExpenseCategory(id: 2, name: 'Salidas', icon: 'ocio', color: 0, archived: false, fixed: false),
+    3: ExpenseCategory(id: 3, name: 'Mascota', icon: 'mascota', color: 0, archived: false, fixed: false),
   };
 
   Movement gasto(int cat, int amount, {ExpenseType type = ExpenseType.variable, String title = 'x'}) => Movement(
@@ -18,9 +18,9 @@ void main() {
   MonthReview review(List<Movement> ms, List<Budget> budgets) =>
       reviewMonth(month: nov, movements: ms, budgets: budgets, categories: cats);
 
-  const topeComida = Budget(id: 1, categoryId: 1, amount: 100000, fixed: false);
-  const topeSalidas = Budget(id: 2, categoryId: 2, amount: 100000, fixed: false);
-  const topeAntojos = Budget(id: 3, expenseType: ExpenseType.hormiga, amount: 50000, fixed: false);
+  const topeComida = Budget(id: 1, categoryId: 1, amount: 100000);
+  const topeSalidas = Budget(id: 2, categoryId: 2, amount: 100000);
+  const topeAntojos = Budget(id: 3, expenseType: ExpenseType.hormiga, amount: 50000);
 
   test('todo cumplido: mes de campeón y sin sugerencias', () {
     final r = review([gasto(1, 80000), gasto(2, 70000)], [topeComida, topeSalidas]);

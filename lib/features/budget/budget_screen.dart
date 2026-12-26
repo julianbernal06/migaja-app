@@ -101,7 +101,7 @@ class BudgetScreen extends ConsumerWidget {
                     leading: IconBadge(iconFor(c.icon), color: Color(c.color)),
                     title: Text(c.name),
                     trailing: const Icon(Icons.add_rounded),
-                    onTap: () => _editar(context, ref, categoryId: c.id, nombre: c.name),
+                    onTap: () => _editar(context, ref, categoryId: c.id, fixed: c.fixed, nombre: c.name),
                   ),
                 ],
               ]),
@@ -131,7 +131,11 @@ class BudgetScreen extends ConsumerWidget {
     final (monto, esFijo) = nuevo;
     await guardOk(
       ScaffoldMessenger.of(context),
-      () => repo.budgets.set(categoryId: categoryId, expenseType: expenseType, amount: monto, fixed: esFijo),
+      () => repo.transaction(() async {
+        await repo.budgets.set(categoryId: categoryId, expenseType: expenseType, amount: monto);
+        // Lo fijo es de la categoría: también aplica a sus gastos futuros.
+        if (categoryId != null) await repo.categories.setFixed(categoryId, esFijo);
+      }),
     );
   }
 }

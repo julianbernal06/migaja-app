@@ -55,20 +55,21 @@ void main() {
     await tester.tap(find.byTooltip('Cuentas'));
     await _settle(tester);
     expect(find.text('Mis Cuentas'), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
+    await tester.binding.handlePopRoute(); // botón "atrás": cierra la hoja
     await _settle(tester);
 
     // Formulario de gasto
     await tester.tap(find.byTooltip('Registrar movimiento'));
     await _settle(tester);
     expect(find.text('Registrar gasto'), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
+    await tester.binding.handlePopRoute(); // botón "atrás": cierra la hoja
     await _settle(tester);
 
     // Presupuesto
-    final lista = find.descendant(of: find.byKey(const Key('dashboard-list')), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text('Presupuesto'), 200, scrollable: lista);
-    await tester.tap(find.text('Presupuesto'));
+    // Se entra desde el menú: la tarjeta puede quedar detrás del botón flotante.
+    await tester.tap(find.byTooltip('Más opciones'));
+    await _settle(tester);
+    await tester.tap(find.text('Presupuesto').last);
     await _settle(tester);
     expect(find.text('Presupuesto de Diciembre'), findsOneWidget);
     await tester.tap(find.byTooltip('Atrás'));

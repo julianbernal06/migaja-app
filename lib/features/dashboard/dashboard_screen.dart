@@ -10,6 +10,7 @@ import 'package:gastos_hormiga/features/appearance/appearance.dart';
 import 'package:gastos_hormiga/features/budget/budget_screen.dart';
 import 'package:gastos_hormiga/features/categories/categories_sheet.dart';
 import 'package:gastos_hormiga/features/dashboard/widgets/budget_card.dart';
+import 'package:gastos_hormiga/features/dashboard/widgets/category_chart.dart';
 import 'package:gastos_hormiga/features/dashboard/widgets/month_summary_row.dart';
 import 'package:gastos_hormiga/features/dashboard/widgets/movement_tile.dart';
 import 'package:gastos_hormiga/features/dashboard/widgets/review_card.dart';
@@ -113,7 +114,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   onOpenWizard: () => _push(const WizardScreen()),
                 ),
                 const SizedBox(height: 12),
-                ExpenseTypeChart(summary: summary),
+                CategoryChart(movements: monthMovements),
               ],
             ),
           ),

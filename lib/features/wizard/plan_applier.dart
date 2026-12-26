@@ -10,7 +10,7 @@ import 'package:gastos_hormiga/features/wizard/profile_prefs.dart';
 /// - Las categorías se buscan por nombre; si no existen se crean, y si
 ///   estaban archivadas se reactivan.
 /// - Los topes que no están en el plan no se tocan.
-/// - Los topes del grupo "Fijos" quedan marcados como fijos.
+/// - Las categorías del grupo "Fijos" quedan marcadas como fijas.
 /// - Las cuentas de apartado y ahorro quedan marcadas como "apartado".
 /// - Las categorías de fábrica sin uso que el plan no necesita se quitan.
 /// - [accountsToCreate]: nombres de líneas de apartado/ahorro para las que
@@ -34,12 +34,13 @@ Future<void> applyPlan(
           final existing = await repos.categories.byName(line.name);
           final int id;
           if (existing == null) {
-            id = await repos.categories.add(line.name, line.icon, line.color);
+            id = await repos.categories.add(line.name, line.icon, line.color, fixed: line.group == PlanGroup.fijos);
           } else {
             id = existing.id;
             if (existing.archived) await repos.categories.unarchive(id);
+            await repos.categories.setFixed(id, line.group == PlanGroup.fijos);
           }
-          await repos.budgets.set(categoryId: id, amount: line.amount, fixed: line.group == PlanGroup.fijos);
+          await repos.budgets.set(categoryId: id, amount: line.amount);
         case LineKind.hormigaCap:
           await repos.budgets.set(expenseType: ExpenseType.hormiga, amount: line.amount);
         case LineKind.apartado:

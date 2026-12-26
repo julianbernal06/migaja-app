@@ -44,6 +44,11 @@ class Categories extends Table {
 
   /// Las categorías ya usadas no se borran, se archivan.
   BoolColumn get archived => boolean().withDefault(const Constant(false))();
+
+  /// Categoría de gasto fijo (v5): arriendo, cuotas, moto... Se paga sí o sí,
+  /// así que no entra en el "cuánto puedes gastar al día". Sus gastos quedan
+  /// como tipo "fijo" automáticamente.
+  BoolColumn get fixed => boolean().withDefault(const Constant(false))();
 }
 
 /// Historial único de dinero: gastos, ingresos y transferencias.
@@ -89,10 +94,6 @@ class Budgets extends Table {
   TextColumn get expenseType => textEnum<ExpenseType>().nullable().unique()();
   IntColumn get amount => integer()();
 
-  /// Gasto fijo (v4): aporte, cuotas, celular... Se paga sí o sí, así que no
-  /// entra en el cálculo de "cuánto puedes gastar al día".
-  BoolColumn get fixed => boolean().withDefault(const Constant(false))();
-
   @override
   List<String> get customConstraints => [
         // exactamente uno de los dos
@@ -120,11 +121,12 @@ class AppDatabase extends _$AppDatabase {
   /// - v2: presupuestos y ajustes.
   /// - v3: índices en movimientos.
   /// - v4: cuentas de apartado y topes fijos.
+  /// - v5: lo fijo pasa de los topes a las categorías.
   ///
   /// Para cambiar el esquema: subir este número, agregar el paso en
   /// `onUpgrade` y correr `dart run drift_dev make-migrations` (ver README).
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -160,6 +162,17 @@ class AppDatabase extends _$AppDatabase {
               "'Transporte', 'Moto', 'Carro', 'Universidad', 'Deudas'))",
             );
           },
+          from4To5: (m, schema) async {
+            await m.addColumn(schema.categories, schema.categories.fixed);
+            // Lo que estaba marcado como fijo en los topes pasa a la categoría,
+            // y las categorías de fábrica que son fijas por naturaleza también.
+            await customStatement(
+              "UPDATE categories SET fixed = 1 WHERE id IN (SELECT category_id FROM budgets WHERE fixed = 1) "
+              "OR name IN ('Arriendo', 'Servicios Públicos', 'Internet', 'Universidad')",
+            );
+            // Se reconstruye la tabla de topes sin la columna "fixed".
+            await m.alterTable(TableMigration(schema.budgets));
+          },
         ),
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -169,15 +182,15 @@ class AppDatabase extends _$AppDatabase {
 
 /// Categorías con las que arranca la app (se pueden editar o quitar).
 final defaultCategories = [
-  for (final (name, icon, color) in const [
-    ('Arriendo', 'casa', 0xFF5C6BC0),
-    ('Servicios Públicos', 'servicios', 0xFFFFA726),
-    ('Internet', 'internet', 0xFF29B6F6),
-    ('Alimentación', 'comida', 0xFF66BB6A),
-    ('Transporte', 'transporte', 0xFF8D6E63),
-    ('Universidad', 'universidad', 0xFF7E57C2),
-    ('Ocio', 'ocio', 0xFFEC407A),
-    ('Otro', 'otro', 0xFF78909C),
+  for (final (name, icon, color, fixed) in const [
+    ('Arriendo', 'casa', 0xFF5C6BC0, true),
+    ('Servicios Públicos', 'servicios', 0xFFFFA726, true),
+    ('Internet', 'internet', 0xFF29B6F6, true),
+    ('Alimentación', 'comida', 0xFF66BB6A, false),
+    ('Transporte', 'transporte', 0xFF8D6E63, false),
+    ('Universidad', 'universidad', 0xFF7E57C2, true),
+    ('Ocio', 'ocio', 0xFFEC407A, false),
+    ('Otro', 'otro', 0xFF78909C, false),
   ])
-    CategoriesCompanion.insert(name: name, icon: Value(icon), color: color),
+    CategoriesCompanion.insert(name: name, icon: Value(icon), color: color, fixed: Value(fixed)),
 ];

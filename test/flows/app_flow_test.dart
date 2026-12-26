@@ -46,8 +46,8 @@ void main() {
     await _settle(tester, 'formulario');
     await tester.enterText(find.widgetWithText(TextField, 'Monto'), '3500');
     await tester.enterText(find.widgetWithText(TextField, 'Descripción'), 'Tinto');
-    // Ya no viene marcado "Hormiga" por defecto: hay que elegirlo.
-    await tester.tap(find.text('Hormiga'));
+    // Ya no viene marcado como antojo por defecto: hay que marcar la casilla.
+    await tester.tap(find.text('☕ Es un antojo (gasto hormiga)'));
     await _settle(tester, 'tipo hormiga');
     await tester.tap(find.text('Guardar'));
     await _settle(tester, 'gasto guardado');
@@ -89,6 +89,7 @@ void main() {
   reviewFlow();
   suggestionsFlow();
   availableFlow();
+  fixedCategoryFlow();
 }
 
 void reviewFlow() {
@@ -274,6 +275,45 @@ void availableFlow() {
     await _settle(tester, 'inicio');
     expect(find.text('\$300.000'), findsOneWidget); // disponible
     expect(find.text('Apartado: \$420.000'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+}
+
+/// Con una categoría fija no se pregunta si es antojo: el gasto queda fijo.
+void fixedCategoryFlow() {
+  testWidgets('una categoría fija oculta la casilla de antojo y guarda el gasto como fijo', (tester) async {
+    final db = AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final repo = AppRepositories(db);
+    await tester.runAsync(() async {
+      final nequi = await repo.accounts.add('Nequi', 2000000);
+      // El último gasto fue en "Arriendo" (fija de fábrica): el formulario la sugiere.
+      final arriendo = (await repo.categories.byName('Arriendo'))!.id;
+      await repo.movements.save(kind: MovementKind.expense, amount: 900000, date: DateTime(2026, 11, 1), accountId: nequi,
+          categoryId: arriendo, expenseType: ExpenseType.fijo, title: 'Arriendo noviembre');
+      await ProfilePrefs.skipWizard(repo.settings);
+    });
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db), clockProvider.overrideWithValue(() => DateTime(2026, 12, 1))],
+      child: const GastosHormigaApp(),
+    ));
+    await _settle(tester, 'inicio');
+    await tester.tap(find.byTooltip('Registrar movimiento'));
+    await _settle(tester, 'formulario');
+    expect(find.text('☕ Es un antojo (gasto hormiga)'), findsNothing);
+    expect(find.text('Gasto fijo: se paga cada mes.'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Monto'), '900000');
+    await tester.enterText(find.widgetWithText(TextField, 'Descripción'), 'Arriendo diciembre');
+    await tester.tap(find.text('Guardar'));
+    await _settle(tester, 'guardado');
+    final ultimo = await tester.runAsync(repo.movements.lastExpense);
+    expect((ultimo!.title, ultimo.expenseType), ('Arriendo diciembre', ExpenseType.fijo));
 
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(db.close);

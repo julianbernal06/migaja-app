@@ -22,8 +22,8 @@ void main() {
         expenseType: type,
       );
 
-  const comida = ExpenseCategory(id: 1, name: 'Comida fuera', icon: 'comida', color: 0, archived: false);
-  const otro = ExpenseCategory(id: 2, name: 'Otro', icon: 'otro', color: 0, archived: false);
+  const comida = ExpenseCategory(id: 1, name: 'Comida fuera', icon: 'comida', color: 0, archived: false, fixed: false);
+  const otro = ExpenseCategory(id: 2, name: 'Otro', icon: 'otro', color: 0, archived: false, fixed: false);
 
   Roast? roast(
     Movement saved, {
@@ -93,11 +93,12 @@ void main() {
     }
   });
 
-  test('un tope fijo no se comenta al llegar al 80% ni al pasarse', () {
-    const fijo = Budget(id: 9, categoryId: 2, amount: 100000, fixed: true);
-    // pagar el aporte completo de una vez: 0% → 100%
-    expect(roast(gasto(100000, title: 'Aporte'), budgets: [fijo]), isNull);
-    expect(roast(gasto(20000, title: 'Aporte'), month: [gasto(90000)], budgets: [fijo]), isNull);
+  test('el tope de una categoría fija no se comenta al llegar al 80% ni al pasarse', () {
+    const arriendo = ExpenseCategory(id: 2, name: 'Arriendo', icon: 'casa', color: 0, archived: false, fixed: true);
+    const tope = Budget(id: 9, categoryId: 2, amount: 100000);
+    // pagar el arriendo completo de una vez: 0% → 100%
+    expect(roast(gasto(100000, title: 'Arriendo'), category: arriendo, budgets: [tope]), isNull);
+    expect(roast(gasto(20000, title: 'Arriendo'), category: arriendo, month: [gasto(90000)], budgets: [tope]), isNull);
   });
 
   test('tres antojos en el día', () {
@@ -108,7 +109,7 @@ void main() {
   });
 
   group('presupuesto', () {
-    const tope = Budget(id: 1, categoryId: 2, amount: 100000, fixed: false);
+    const tope = Budget(id: 1, categoryId: 2, amount: 100000);
 
     test('avisa al cruzar el 80%', () {
       final r = roast(gasto(10000), month: [gasto(75000)], budgets: [tope]);
@@ -123,7 +124,7 @@ void main() {
     });
 
     test('tope de antojos por tipo', () {
-      const topeHormiga = Budget(id: 2, expenseType: ExpenseType.hormiga, amount: 10000, fixed: false);
+      const topeHormiga = Budget(id: 2, expenseType: ExpenseType.hormiga, amount: 10000);
       final r = roast(gasto(3000, type: ExpenseType.hormiga, categoryId: 2),
           month: [gasto(8000, type: ExpenseType.hormiga, categoryId: 2, date: DateTime(2026, 12, 1))],
           budgets: [topeHormiga]);

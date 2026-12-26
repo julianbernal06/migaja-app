@@ -20,13 +20,22 @@ class CategoriesRepository {
     return (await _db.select(_db.categories).get()).where((c) => c.name.toLowerCase() == lower).firstOrNull;
   }
 
-  Future<int> add(String name, String icon, int color) => _db
+  /// [fixed]: categoría de gasto fijo (arriendo, cuotas...).
+  Future<int> add(String name, String icon, int color, {bool fixed = false}) => _db
       .into(_db.categories)
-      .insert(CategoriesCompanion.insert(name: name, icon: Value(icon), color: color));
+      .insert(CategoriesCompanion.insert(name: name, icon: Value(icon), color: color, fixed: Value(fixed)));
 
-  Future<void> update(int id, {required String name, required String icon, required int color}) =>
-      (_db.update(_db.categories)..where((c) => c.id.equals(id)))
-          .write(CategoriesCompanion(name: Value(name), icon: Value(icon), color: Value(color)));
+  /// Si [fixed] es null, se conserva lo que tenía.
+  Future<void> update(int id, {required String name, required String icon, required int color, bool? fixed}) =>
+      (_db.update(_db.categories)..where((c) => c.id.equals(id))).write(CategoriesCompanion(
+        name: Value(name),
+        icon: Value(icon),
+        color: Value(color),
+        fixed: fixed == null ? const Value.absent() : Value(fixed),
+      ));
+
+  Future<void> setFixed(int id, bool fixed) =>
+      (_db.update(_db.categories)..where((c) => c.id.equals(id))).write(CategoriesCompanion(fixed: Value(fixed)));
 
   /// ¿Algún gasto usa esta categoría?
   Future<bool> hasMovements(int id) async =>

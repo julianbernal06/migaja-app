@@ -186,7 +186,8 @@ void main() {
 
       final budgets = await repo.budgets.all();
       final cats = {for (final c in await db.select(db.categories).get()) c.name: c};
-      bool fijo(String nombre) => budgets.firstWhere((b) => b.categoryId == cats[nombre]!.id).fixed;
+      expect(budgets, isNotEmpty);
+      bool fijo(String nombre) => cats[nombre]!.fixed;
       expect(fijo('Aporte a la casa'), isTrue);
       expect(fijo('Deudas'), isTrue);
       expect(fijo('Comida fuera'), isFalse);

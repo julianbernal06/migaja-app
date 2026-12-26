@@ -60,7 +60,7 @@ void main() {
     final casa = await cat('Arriendo');
     final nequi = await repo.accounts.add('Nequi', 0);
     await repo.budgets.set(categoryId: comida, amount: 300000);
-    await repo.budgets.set(categoryId: casa, amount: 900000, fixed: true);
+    await repo.budgets.set(categoryId: casa, amount: 900000); // "Arriendo" es fija de fábrica
     final dic = DateTime(2026, 12, 10);
     await repo.movements.save(kind: MovementKind.expense, amount: 60000, date: dic, accountId: nequi,
         categoryId: comida, expenseType: ExpenseType.variable, title: 'Mercado');
@@ -75,14 +75,17 @@ void main() {
     expect(o.perDay, 240000 ~/ 11); // sin contar el aporte
   });
 
-  test('cambiar solo el monto conserva la marca de fijo; el tope de antojos nunca es fijo', () async {
-    final casa = await cat('Arriendo');
-    await repo.budgets.set(categoryId: casa, amount: 900000, fixed: true);
-    await repo.budgets.set(categoryId: casa, amount: 950000); // ej. desde el cierre de mes
-    expect((await repo.budgets.all()).single.fixed, isTrue);
-
-    await repo.budgets.set(expenseType: ExpenseType.hormiga, amount: 50000, fixed: true);
-    expect((await repo.budgets.all()).firstWhere((b) => b.expenseType != null).fixed, isFalse);
+  test('lo fijo es de la categoría: viene de fábrica y se puede cambiar', () async {
+    expect((await repo.categories.byName('Arriendo'))!.fixed, isTrue);
+    expect((await repo.categories.byName('Ocio'))!.fixed, isFalse);
+    final gym = await repo.categories.add('Gimnasio', 'gimnasio', 0, fixed: true);
+    expect((await repo.categories.byId(gym))!.fixed, isTrue);
+    await repo.categories.setFixed(gym, false);
+    expect((await repo.categories.byId(gym))!.fixed, isFalse);
+    // renombrar sin decir nada de "fijo" lo conserva
+    await repo.categories.setFixed(gym, true);
+    await repo.categories.update(gym, name: 'Gym', icon: 'gimnasio', color: 0);
+    expect((await repo.categories.byId(gym))!.fixed, isTrue);
   });
 
   test('el aviso de día de pago no cuenta la plata apartada', () async {

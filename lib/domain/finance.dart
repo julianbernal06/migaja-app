@@ -42,8 +42,8 @@ class BudgetStatus {
   double get ratio => limit == 0 ? 0 : spent / limit;
   bool get isTypeBudget => budget.expenseType != null;
 
-  /// Gasto fijo (aporte, cuotas...): se paga sí o sí.
-  bool get isFixed => budget.fixed;
+  /// Gasto fijo (arriendo, cuotas...): lo decide la categoría.
+  bool get isFixed => category?.fixed ?? false;
 }
 
 /// ¿Este gasto cuenta para este presupuesto?
@@ -162,3 +162,20 @@ DateTime monthOf(DateTime date) => DateTime(date.year, date.month);
 
 /// Primer día del mes siguiente (límite exclusivo para consultas por mes).
 DateTime nextMonth(DateTime month) => DateTime(month.year, month.month + 1);
+
+/// Cuánto se gastó en una categoría.
+class CategorySpending {
+  const CategorySpending(this.categoryId, this.total);
+  final int? categoryId;
+  final int total;
+}
+
+/// Gastos agrupados por categoría, de mayor a menor (para la gráfica).
+/// Ingresos y transferencias no cuentan.
+List<CategorySpending> spendingByCategory(Iterable<Movement> movements) {
+  final totals = <int?, int>{};
+  for (final m in movements.where((m) => m.kind == MovementKind.expense)) {
+    totals[m.categoryId] = (totals[m.categoryId] ?? 0) + m.amount;
+  }
+  return [for (final e in totals.entries) CategorySpending(e.key, e.value)]..sort((a, b) => b.total.compareTo(a.total));
+}
