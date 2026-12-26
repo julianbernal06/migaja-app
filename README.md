@@ -118,8 +118,14 @@ La app no pide permiso de internet: los datos nunca salen del celular.
 ### Llave de firma
 
 - El APK de producción se firma con una llave que vive **fuera del repo**
-  (por ejemplo `C:\Users\<tu-usuario>\.keys\migaja-upload.jks`); su contraseña está en
-  `android/key.properties` (ignorado por Git).
+  (por ejemplo `C:\Users\<tu-usuario>\.keys\migaja-upload.jks`); su ruta y
+  contraseña van en `android/key.properties` (ignorado por Git):
+  ```properties
+  storeFile=C:/Users/<tu-usuario>/.keys/migaja-upload.jks
+  storePassword=...
+  keyAlias=upload
+  keyPassword=...
+  ```
 - **Haz copia de la llave y de la contraseña** (ej. en tu gestor de
   contraseñas o en una memoria USB). Si se pierden, no se pueden publicar
   actualizaciones: habría que pedir a todos desinstalar y perder sus datos.
