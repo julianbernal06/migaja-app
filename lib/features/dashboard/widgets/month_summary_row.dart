@@ -3,58 +3,105 @@ import 'package:flutter/material.dart';
 import 'package:gastos_hormiga/core/money.dart';
 import 'package:gastos_hormiga/domain/finance.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
-/// "Entró / Gastado" del mes.
+/// "Entró / Gastado" del mes, en dos tarjetas.
 class MonthSummaryRow extends StatelessWidget {
   const MonthSummaryRow({super.key, required this.summary});
   final MonthSummary summary;
 
   @override
   Widget build(BuildContext context) {
-    Widget dato(String label, int valor, Color color, String detalle) => Expanded(
-          child: Column(
-            children: [
-              Text(label, style: const TextStyle(color: AppColors.muted)),
-              Text(formatCop(valor), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-              Text(detalle, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-            ],
-          ),
+    final p = context.palette;
+    Widget card(Widget child) => Expanded(
+          child: Card(child: Padding(padding: const EdgeInsets.all(16), child: child)),
         );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+    return IntrinsicHeight(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          dato('Entró', summary.ingresos, AppColors.income,
-              'Nómina ${formatCop(summary.nomina)} • Extra ${formatCop(summary.extra)}'),
-          dato('Gastado', summary.gastado, AppColors.expense, 'Hormiga ${formatCop(summary.hormiga)}'),
+          card(StatBlock(
+            label: 'Entró',
+            amount: summary.ingresos,
+            color: p.income,
+            caption: 'Nómina ${formatCop(summary.nomina)} • Extra ${formatCop(summary.extra)}',
+          )),
+          const SizedBox(width: 12),
+          card(StatBlock(
+            label: 'Gastado',
+            amount: summary.gastado,
+            color: p.expense,
+            caption: 'Hormiga ${formatCop(summary.hormiga)}',
+          )),
         ],
       ),
     );
   }
 }
 
-/// Torta de gastos por tipo: fijo, variable y hormiga.
+/// Dona de gastos por tipo (fijo, variable, hormiga) con su leyenda.
 class ExpenseTypeChart extends StatelessWidget {
   const ExpenseTypeChart({super.key, required this.summary});
   final MonthSummary summary;
 
   @override
   Widget build(BuildContext context) {
-    if (summary.gastado == 0) {
-      return const Center(child: Text('Sin gastos este mes', style: TextStyle(color: AppColors.muted)));
-    }
-    return PieChart(
-      PieChartData(
-        sectionsSpace: 2,
-        centerSpaceRadius: 28,
-        sections: [
-          if (summary.fijo > 0)
-            PieChartSectionData(value: summary.fijo.toDouble(), color: Colors.blueGrey, title: 'Fijo', radius: 34),
-          if (summary.variable > 0)
-            PieChartSectionData(value: summary.variable.toDouble(), color: Colors.grey, title: 'Var', radius: 34),
-          if (summary.hormiga > 0)
-            PieChartSectionData(value: summary.hormiga.toDouble(), color: AppColors.mint, title: 'Hormiga', radius: 44),
-        ],
+    final p = context.palette;
+    // Sin gastos no hay nada que graficar; el historial ya muestra el mensaje.
+    if (summary.gastado == 0) return const SizedBox.shrink();
+    final partes = [
+      ('Fijo', summary.fijo, p.chartFijo),
+      ('Variable', summary.variable, p.chartVariable),
+      ('Hormiga', summary.hormiga, p.chartHormiga),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 104,
+              height: 104,
+              child: PieChart(
+                PieChartData(
+                  sectionsSpace: 3,
+                  centerSpaceRadius: 34,
+                  startDegreeOffset: -90,
+                  sections: [
+                    for (final (_, valor, color) in partes)
+                      if (valor > 0) PieChartSectionData(value: valor.toDouble(), color: color, showTitle: false, radius: 16),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (label, valor, color) in partes) ...[
+                    Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(label, style: context.text.bodyMedium)),
+                        Text(
+                          '${(valor * 100 / summary.gastado).round()}%',
+                          style: context.text.bodyMedium?.copyWith(color: p.muted, fontFeatures: tabularFigures),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

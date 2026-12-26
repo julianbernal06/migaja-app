@@ -66,6 +66,14 @@ puras sin Flutter ni base de datos, para poder probarlas fácil.
   errores esperados se lanzan como `ValidationException` con un mensaje en
   español que se muestra tal cual.
 - **Imports**: siempre `package:gastos_hormiga/...`.
+- **Diseño**: la app tiene tema claro y oscuro (`shared/theme.dart`). Nunca
+  usar colores fijos como `Colors.red`: los colores con significado (gasto,
+  ingreso, alerta, hormiga) se piden con `context.palette` y los de Material
+  con `context.colors`. Las pantallas se arman con los componentes de
+  `shared/widgets.dart` (`SheetBody`, `SectionHeader`, `IconBadge`,
+  `BudgetBar`, `AmountText`, `InfoBanner`, `StatBlock`, `EmptyState`).
+  `test/flows/theme_test.dart` recorre las pantallas en oscuro y falla ante
+  cualquier desborde.
 
 ## Cambiar la base de datos
 

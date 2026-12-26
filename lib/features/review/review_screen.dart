@@ -9,6 +9,7 @@ import 'package:gastos_hormiga/features/review/review_providers.dart';
 import 'package:gastos_hormiga/shared/category_style.dart';
 import 'package:gastos_hormiga/shared/guard.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
 /// Cierre de mes: cómo te fue contra tus topes y qué ajustar.
 class ReviewScreen extends ConsumerStatefulWidget {
@@ -56,101 +57,129 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   Widget build(BuildContext context) {
     final r = ref.watch(monthReviewProvider(widget.month));
     final mes = meses[widget.month.month - 1];
+    final p = context.palette;
+    final c = context.colors;
     // Las que cambian algo se pueden aplicar; las que mantienen el tope son consejos.
     final aplicables = r.suggestions.where((s) => s.proposed != s.current).toList();
     final consejos = r.suggestions.where((s) => s.proposed == s.current).toList();
 
     return Scaffold(
-      appBar: AppBar(title: Text('Cierre de $mes'), backgroundColor: AppColors.mint),
+      appBar: AppBar(title: Text('Cierre de $mes')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
           Card(
-            margin: const EdgeInsets.all(16),
-            color: AppColors.mint.withValues(alpha: 0.4),
+            color: c.primaryContainer,
             child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(r.headline, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              padding: const EdgeInsets.all(20),
+              child: Text(r.headline, style: context.text.titleLarge?.copyWith(color: c.onPrimaryContainer)),
             ),
           ),
-          if (r.hasData)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(children: [
-                _Dato('Entró', r.summary.ingresos, Colors.green.shade700),
-                _Dato('Gastaste', r.summary.gastado, Colors.red.shade700),
-                _Dato(r.balance >= 0 ? 'Te quedó' : 'Faltó', r.balance.abs(), r.balance >= 0 ? Colors.teal : Colors.red),
+          if (r.hasData) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  Expanded(child: StatBlock(label: 'Entró', amount: r.summary.ingresos, color: p.income)),
+                  Expanded(child: StatBlock(label: 'Gastaste', amount: r.summary.gastado, color: p.expense)),
+                  Expanded(
+                    child: StatBlock(
+                      label: r.balance >= 0 ? 'Te quedó' : 'Faltó',
+                      amount: r.balance.abs(),
+                      color: r.balance >= 0 ? c.primary : p.danger,
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+          if (r.lines.isNotEmpty) ...[
+            const SectionHeader('Tus topes', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
+            Card(
+              child: Column(children: [
+                for (final (i, l) in r.lines.indexed) ...[
+                  if (i > 0) const Divider(indent: 56),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Row(children: [
+                      SizedBox(width: 28, child: Text(_emoji(l.verdict), style: const TextStyle(fontSize: 18))),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Expanded(child: Text(l.name, style: context.text.titleSmall)),
+                            Text(
+                              '${formatCop(l.status.spent)} / ${formatCop(l.status.limit)}',
+                              style: context.text.bodySmall?.copyWith(color: p.muted, fontFeatures: tabularFigures),
+                            ),
+                          ]),
+                          const SizedBox(height: 8),
+                          BudgetBar(ratio: l.status.ratio, height: 6),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ],
               ]),
             ),
-          if (r.lines.isNotEmpty) ...[
-            const _Titulo('Tus topes'),
-            for (final l in r.lines)
-              ListTile(
-                leading: Text(_emoji(l.verdict), style: const TextStyle(fontSize: 22)),
-                title: Row(children: [
-                  Expanded(child: Text(l.name)),
-                  Text('${formatCop(l.status.spent)} / ${formatCop(l.status.limit)}', style: const TextStyle(fontSize: 13)),
-                ]),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: LinearProgressIndicator(
-                    value: l.status.ratio.clamp(0, 1),
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(3),
-                    color: budgetColor(l.status.ratio),
-                  ),
-                ),
-              ),
           ],
           if (r.topAntojos.isNotEmpty) ...[
-            const _Titulo('Tus antojos estrella'),
-            for (final (i, a) in r.topAntojos.indexed)
-              ListTile(
-                leading: Text(['🥇', '🥈', '🥉'][i], style: const TextStyle(fontSize: 22)),
-                title: Text(a.title.isEmpty ? 'Sin descripción' : a.title),
-                subtitle: Text('${a.count} ${a.count == 1 ? 'vez' : 'veces'}'),
-                trailing: Text(formatCop(a.total), style: const TextStyle(fontWeight: FontWeight.bold)),
-              ),
+            const SectionHeader('Tus antojos estrella', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
+            Card(
+              child: Column(children: [
+                for (final (i, a) in r.topAntojos.indexed)
+                  ListTile(
+                    leading: Text(['🥇', '🥈', '🥉'][i], style: const TextStyle(fontSize: 24)),
+                    title: Text(a.title.isEmpty ? 'Sin descripción' : a.title),
+                    subtitle: Text('${a.count} ${a.count == 1 ? 'vez' : 'veces'}'),
+                    trailing: AmountText(a.total, style: context.text.titleSmall),
+                  ),
+              ]),
+            ),
           ],
           if (aplicables.isNotEmpty) ...[
-            const _Titulo('Ajustes sugeridos para este mes'),
-            for (final (i, s) in aplicables.indexed)
-              CheckboxListTile(
-                value: !_descartadas.contains(i),
-                onChanged: (on) => setState(() => on == true ? _descartadas.remove(i) : _descartadas.add(i)),
-                secondary: Icon(iconFor(_iconoDe(s)), color: Colors.blueGrey),
-                title: Text(s.current == null
-                    ? '${s.name}: poner tope de ${formatCop(s.proposed)}'
-                    : '${s.name}: ${formatCop(s.current!)} → ${formatCop(s.proposed)}'),
-                subtitle: Text(s.reason),
-              ),
-          ],
-          for (final s in consejos)
+            const SectionHeader('Ajustes sugeridos para este mes', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
             Card(
-              margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              color: Colors.orange.shade50,
-              child: ListTile(
-                leading: const Text('🐜', style: TextStyle(fontSize: 22)),
-                title: Text(s.name),
-                subtitle: Text(s.reason),
-              ),
+              child: Column(children: [
+                for (final (i, s) in aplicables.indexed) ...[
+                  if (i > 0) const Divider(indent: 72),
+                  CheckboxListTile(
+                    value: !_descartadas.contains(i),
+                    onChanged: (on) => setState(() => on == true ? _descartadas.remove(i) : _descartadas.add(i)),
+                    secondary: IconBadge(iconFor(_iconoDe(s)), color: c.primary),
+                    title: Text(s.current == null
+                        ? '${s.name}: poner tope de ${formatCop(s.proposed)}'
+                        : '${s.name}: ${formatCop(s.current!)} → ${formatCop(s.proposed)}'),
+                    subtitle: Text(s.reason),
+                  ),
+                ],
+              ]),
             ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: ElevatedButton(
-              style: primaryButtonStyle,
-              onPressed: _saving ? null : () => _finish(aplicables),
-              child: Text(
-                aplicables.isEmpty
-                    ? 'Listo'
-                    : 'Aplicar ${aplicables.length - _descartadas.length} ajustes',
-                style: const TextStyle(color: Colors.black87),
-              ),
+          ],
+          for (final s in consejos) ...[
+            const SizedBox(height: 12),
+            InfoBanner(
+              color: p.hormiga,
+              leading: const Text('🐜', style: TextStyle(fontSize: 20)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.name, style: context.text.titleSmall),
+                const SizedBox(height: 2),
+                Text(s.reason),
+              ]),
             ),
+          ],
+          const SizedBox(height: 24),
+          FilledButton(
+            style: primaryButtonStyle,
+            onPressed: _saving ? null : () => _finish(aplicables),
+            child: Text(aplicables.isEmpty ? 'Listo' : 'Aplicar ${aplicables.length - _descartadas.length} ajustes'),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text('Se compara contra tus topes actuales.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          const SizedBox(height: 12),
+          Text(
+            'Se compara contra tus topes actuales.',
+            textAlign: TextAlign.center,
+            style: context.text.bodySmall?.copyWith(color: p.muted),
           ),
         ],
       ),
@@ -169,31 +198,3 @@ String _emoji(Verdict v) => switch (v) {
       Verdict.justo => '🟡',
       Verdict.pasado => '🔴',
     };
-
-class _Dato extends StatelessWidget {
-  const _Dato(this.label, this.valor, this.color);
-  final String label;
-  final int valor;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: Column(children: [
-          Text(label, style: const TextStyle(color: Colors.grey)),
-          FittedBox(
-            child: Text(formatCop(valor), style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color)),
-          ),
-        ]),
-      );
-}
-
-class _Titulo extends StatelessWidget {
-  const _Titulo(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-        child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-      );
-}

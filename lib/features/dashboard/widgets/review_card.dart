@@ -5,6 +5,7 @@ import 'package:gastos_hormiga/core/dates.dart';
 import 'package:gastos_hormiga/domain/finance.dart';
 import 'package:gastos_hormiga/features/review/review_prefs.dart';
 import 'package:gastos_hormiga/features/review/review_providers.dart';
+import 'package:gastos_hormiga/shared/theme.dart';
 
 /// Invita a ver el cierre del mes anterior, si tuvo gastos, hay topes y
 /// todavía no se ha visto ni descartado.
@@ -22,18 +23,25 @@ class ReviewCard extends ConsumerWidget {
     }
     if (ref.watch(monthReviewProvider(anterior)).summary.gastado == 0) return const SizedBox.shrink();
 
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      color: Colors.amber.shade50,
-      child: ListTile(
-        leading: const Text('📊', style: TextStyle(fontSize: 26)),
-        title: Text('¿Cómo te fue en ${monthName(anterior)}?'),
-        subtitle: const Text('Mira tu cierre y ajusta los topes'),
-        onTap: () => onOpen(anterior),
-        trailing: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: 'Descartar',
-          onPressed: () => ReviewPrefs.skip(ref.read(reposProvider).settings, anterior),
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        color: c.tertiaryContainer,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
+        child: ListTile(
+          contentPadding: const EdgeInsets.only(left: 16, right: 4, top: 4, bottom: 4),
+          leading: const Text('📊', style: TextStyle(fontSize: 26)),
+          title: Text('¿Cómo te fue en ${monthName(anterior)}?',
+              style: context.text.titleSmall?.copyWith(color: c.onTertiaryContainer)),
+          subtitle: Text('Mira tu cierre y ajusta los topes',
+              style: context.text.bodySmall?.copyWith(color: c.onTertiaryContainer.withValues(alpha: 0.8))),
+          onTap: () => onOpen(anterior),
+          trailing: IconButton(
+            icon: Icon(Icons.close_rounded, color: c.onTertiaryContainer),
+            tooltip: 'Descartar',
+            onPressed: () => ReviewPrefs.skip(ref.read(reposProvider).settings, anterior),
+          ),
         ),
       ),
     );

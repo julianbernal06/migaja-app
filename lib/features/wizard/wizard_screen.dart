@@ -7,6 +7,7 @@ import 'package:gastos_hormiga/features/wizard/budget_profile.dart';
 import 'package:gastos_hormiga/features/wizard/plan_review_screen.dart';
 import 'package:gastos_hormiga/features/wizard/wizard_providers.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
 /// Asistente "Arma tu presupuesto": preguntas cortas, una por pantalla.
 class WizardScreen extends ConsumerStatefulWidget {
@@ -102,14 +103,26 @@ class _WizardScreenState extends ConsumerState<WizardScreen> {
   @override
   Widget build(BuildContext context) {
     final steps = _steps;
+    final p = context.palette;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
-        title: Text(steps[_index].title),
-        leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Atrás', onPressed: _back),
+        leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), tooltip: 'Atrás', onPressed: _back),
+        title: Text('Paso ${_index + 1} de ${steps.length}', style: context.text.titleSmall?.copyWith(color: p.muted)),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(value: (_index + 1) / steps.length, color: Colors.black54),
+          preferredSize: const Size.fromHeight(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: (_index + 1) / steps.length),
+              duration: const Duration(milliseconds: 250),
+              builder: (_, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 4,
+                borderRadius: BorderRadius.circular(4),
+                backgroundColor: p.track,
+              ),
+            ),
+          ),
         ),
       ),
       body: SafeArea(
@@ -122,10 +135,12 @@ class _WizardScreenState extends ConsumerState<WizardScreen> {
                 children: [
                   for (final s in steps)
                     ListView(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
                       children: [
-                        Text(s.subtitle, style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: 16),
+                        Text(s.title, style: context.text.headlineSmall),
+                        const SizedBox(height: 6),
+                        Text(s.subtitle, style: context.text.bodyLarge?.copyWith(color: p.muted)),
+                        const SizedBox(height: 24),
                         ...s.build(),
                       ],
                     ),
@@ -135,17 +150,18 @@ class _WizardScreenState extends ConsumerState<WizardScreen> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                child: InfoBanner(
+                  color: context.colors.error,
+                  icon: Icons.error_outline_rounded,
+                  child: Text(_error!, style: TextStyle(color: context.colors.error)),
+                ),
               ),
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: ElevatedButton(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: FilledButton(
                 style: primaryButtonStyle,
                 onPressed: _next,
-                child: Text(
-                  _index == 0 ? 'Empezar' : (_index == steps.length - 1 ? 'Ver mi plan' : 'Siguiente'),
-                  style: const TextStyle(color: Colors.black87),
-                ),
+                child: Text(_index == 0 ? 'Empezar' : (_index == steps.length - 1 ? 'Ver mi plan' : 'Siguiente')),
               ),
             ),
           ],
@@ -156,20 +172,15 @@ class _WizardScreenState extends ConsumerState<WizardScreen> {
 
   // ----------------------------------------------------------------- Pasos
 
-  List<Widget> _intro() => const [
-        Text('Te vamos a preguntar por tus ingresos y tus gastos fijos, y con eso armamos un presupuesto a tu medida.'),
-        SizedBox(height: 12),
-        Text('Si no sabes un valor, déjalo vacío y usamos un estimado típico. Al final puedes cambiar cualquier número.'),
-        SizedBox(height: 24),
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(12),
-            child: Row(children: [
-              Icon(Icons.info_outline),
-              SizedBox(width: 12),
-              Expanded(child: Text('Es una guía para organizarte, no una asesoría financiera.')),
-            ]),
-          ),
+  List<Widget> _intro() => [
+        const Text('Te vamos a preguntar por tus ingresos y tus gastos fijos, y con eso armamos un presupuesto a tu medida.'),
+        const SizedBox(height: 12),
+        const Text('Si no sabes un valor, déjalo vacío y usamos un estimado típico. Al final puedes cambiar cualquier número.'),
+        const SizedBox(height: 24),
+        InfoBanner(
+          color: context.colors.primary,
+          icon: Icons.info_outline_rounded,
+          child: const Text('Es una guía para organizarte, no una asesoría financiera.'),
         ),
       ];
 
@@ -388,18 +399,40 @@ class _Choices<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final c = context.colors;
     return Column(
       children: [
         for (final MapEntry(key: option, value: label) in options.entries)
-          Card(
-            elevation: 0,
-            color: option == value ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-            child: ListTile(
-              title: Text(label),
-              trailing: Icon(option == value ? Icons.check_circle : Icons.circle_outlined,
-                  color: option == value ? scheme.primary : null),
-              onTap: () => onChanged(option),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: option == value ? c.primaryContainer : c.surfaceContainerLow,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                side: BorderSide(color: option == value ? c.primary : c.outlineVariant.withValues(alpha: 0.6)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => onChanged(option),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: context.text.bodyLarge?.copyWith(
+                          color: option == value ? c.onPrimaryContainer : null,
+                          fontWeight: option == value ? FontWeight.w600 : null,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      option == value ? Icons.check_circle_rounded : Icons.circle_outlined,
+                      color: option == value ? c.primary : c.outlineVariant,
+                    ),
+                  ]),
+                ),
+              ),
             ),
           ),
       ],
@@ -418,11 +451,12 @@ class _MoneyField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
         initialValue: value == null ? '' : formatCopDigits(value!),
         keyboardType: TextInputType.number,
         inputFormatters: [CopInputFormatter()],
+        style: const TextStyle(fontFeatures: tabularFigures),
         decoration: InputDecoration(labelText: label, prefixText: '\$ ', helperText: helper ?? 'Vacío = no sé', helperMaxLines: 2),
         onChanged: (v) => onChanged(parseCop(v)),
       ),

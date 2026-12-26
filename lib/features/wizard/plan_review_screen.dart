@@ -9,6 +9,7 @@ import 'package:gastos_hormiga/shared/category_style.dart';
 import 'package:gastos_hormiga/shared/dialogs.dart';
 import 'package:gastos_hormiga/shared/guard.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
 /// Muestra el plan propuesto, deja ajustar montos y lo aplica.
 class PlanReviewScreen extends ConsumerStatefulWidget {
@@ -64,86 +65,90 @@ class _PlanReviewScreenState extends ConsumerState<PlanReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final libre = plan.salary - plan.assigned;
+    final p = context.palette;
+    final apartables = plan.lines.where((l) => l.kind == LineKind.apartado || l.kind == LineKind.ahorro).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Tu plan'), backgroundColor: AppColors.mint),
+      appBar: AppBar(title: const Text('Tu plan')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
           Card(
-            margin: const EdgeInsets.all(16),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Nómina: ${formatCop(plan.salary)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
+                  Text('Nómina: ${formatCop(plan.salary)}',
+                      style: context.text.headlineSmall?.copyWith(fontFeatures: tabularFigures)),
+                  const SizedBox(height: 14),
                   _Barra(plan: plan),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   Text(
                     libre == 0
                         ? 'Cada peso tiene un trabajo ✅'
                         : libre > 0
                             ? 'Sin asignar: ${formatCop(libre)}'
                             : 'Te pasaste por ${formatCop(-libre)}: baja algún monto',
-                    style: TextStyle(color: libre < 0 ? Colors.red : null),
+                    style: context.text.bodyMedium?.copyWith(color: libre < 0 ? p.danger : p.muted),
                   ),
                 ],
               ),
             ),
           ),
-          for (final w in plan.warnings)
-            Card(
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              color: Colors.orange.shade50,
-              child: ListTile(leading: const Icon(Icons.warning_amber_rounded, color: Colors.orange), title: Text(w)),
-            ),
+          for (final w in plan.warnings) ...[
+            const SizedBox(height: 12),
+            InfoBanner(color: p.warning, icon: Icons.warning_amber_rounded, child: Text(w)),
+          ],
           for (final (group, titulo) in const [
             (PlanGroup.fijos, '🔒 Fijos'),
             (PlanGroup.flexibles, '🎯 Flexibles'),
             (PlanGroup.ahorro, '💰 Ahorro'),
           ])
             if (plan.group(group).isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Text('$titulo  ${formatCop(plan.total(group))}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              SectionHeader(
+                titulo,
+                padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
+                trailing: AmountText(plan.total(group), style: context.text.titleSmall, color: p.muted),
               ),
-              for (final line in plan.group(group)) _LineTile(line: line, onTap: () => _edit(line)),
+              Card(
+                child: Column(children: [
+                  for (final (i, line) in plan.group(group).indexed) ...[
+                    if (i > 0) const Divider(indent: 72),
+                    _LineTile(line: line, onTap: () => _edit(line)),
+                  ],
+                ]),
+              ),
             ],
-          Card(
-            margin: const EdgeInsets.all(16),
-            child: ListTile(leading: const Icon(Icons.bolt, color: Colors.green), title: Text(plan.extrasAdvice)),
-          ),
-          if (_accounts.isNotEmpty || plan.lines.any((l) => l.kind == LineKind.apartado || l.kind == LineKind.ahorro)) ...[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Text('Cuentas para apartar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+          const SizedBox(height: 16),
+          InfoBanner(color: p.income, icon: Icons.bolt_rounded, child: Text(plan.extrasAdvice)),
+          if (apartables.isNotEmpty) ...[
+            const SectionHeader('Cuentas para apartar', padding: EdgeInsets.fromLTRB(4, 24, 4, 4)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
               child: Text('Cada mes pasa esa plata a su cuenta con "Mover". Así no la gastas sin querer.',
-                  style: TextStyle(color: Colors.grey)),
+                  style: context.text.bodySmall?.copyWith(color: p.muted)),
             ),
-            for (final l in plan.lines.where((l) => l.kind == LineKind.apartado || l.kind == LineKind.ahorro))
-              CheckboxListTile(
-                value: _accounts.contains(l.name),
-                title: Text('Crear cuenta "${l.name}"'),
-                onChanged: (on) => setState(() => on == true ? _accounts.add(l.name) : _accounts.remove(l.name)),
-              ),
+            Card(
+              child: Column(children: [
+                for (final l in apartables)
+                  CheckboxListTile(
+                    value: _accounts.contains(l.name),
+                    title: Text('Crear cuenta "${l.name}"'),
+                    onChanged: (on) => setState(() => on == true ? _accounts.add(l.name) : _accounts.remove(l.name)),
+                  ),
+              ]),
+            ),
           ],
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text('~ = estimado porque dijiste "no sé". Toca cualquier monto para cambiarlo.',
-                style: TextStyle(color: Colors.grey, fontSize: 12)),
-          ),
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: ElevatedButton(
-              style: primaryButtonStyle,
-              onPressed: _saving ? null : _apply,
-              child: Text(_saving ? 'Guardando…' : 'Aplicar presupuesto', style: const TextStyle(color: Colors.black87)),
-            ),
+            padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+            child: Text('~ = estimado porque dijiste "no sé". Toca cualquier monto para cambiarlo.',
+                style: context.text.bodySmall?.copyWith(color: p.muted)),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            style: primaryButtonStyle,
+            onPressed: _saving ? null : _apply,
+            child: Text(_saving ? 'Guardando…' : 'Aplicar presupuesto'),
           ),
         ],
       ),
@@ -158,35 +163,40 @@ class _Barra extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final total = plan.salary <= 0 ? 1 : plan.salary;
     final partes = [
-      (plan.total(PlanGroup.fijos), Colors.blueGrey),
-      (plan.total(PlanGroup.flexibles), Colors.orange),
-      (plan.total(PlanGroup.ahorro), Colors.green),
+      ('Fijos', plan.total(PlanGroup.fijos), p.chartFijo),
+      ('Flexibles', plan.total(PlanGroup.flexibles), p.hormiga),
+      ('Ahorro', plan.total(PlanGroup.ahorro), p.income),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           child: SizedBox(
-            height: 14,
+            height: 12,
             child: Row(children: [
               // flex mínimo 1: con 0 la parte se dibujaría con ancho infinito
-              for (final (v, c) in partes)
+              for (final (_, v, c) in partes)
                 if (v > 0) Expanded(flex: (v * 1000 ~/ total).clamp(1, 1000), child: Container(color: c)),
               if (plan.assigned < plan.salary)
                 Expanded(
                   flex: ((plan.salary - plan.assigned) * 1000 ~/ total).clamp(1, 1000),
-                  child: Container(color: Colors.grey.shade300),
+                  child: Container(color: p.track),
                 ),
             ]),
           ),
         ),
-        const SizedBox(height: 6),
-        Wrap(spacing: 12, children: [
-          for (final (label, i) in const [('Fijos', 0), ('Flexibles', 1), ('Ahorro', 2)])
-            Text('● $label ${(partes[i].$1 * 100 / total).round()}%', style: TextStyle(color: partes[i].$2, fontSize: 12)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 16, runSpacing: 4, children: [
+          for (final (label, v, c) in partes)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2))),
+              const SizedBox(width: 6),
+              Text('$label ${(v * 100 / total).round()}%', style: context.text.bodySmall?.copyWith(color: p.muted)),
+            ]),
         ]),
       ],
     );
@@ -207,12 +217,16 @@ class _LineTile extends StatelessWidget {
     };
     return ListTile(
       onTap: onTap,
-      leading: Icon(iconFor(line.icon), color: Color(line.color)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: IconBadge(iconFor(line.icon), color: Color(line.color)),
       title: Row(children: [
-        Expanded(child: Text('${line.name}$etiqueta')),
-        Text('${line.estimated ? '~' : ''}${formatCop(line.amount)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        Expanded(child: Text('${line.name}$etiqueta', style: context.text.titleSmall)),
+        Text(
+          '${line.estimated ? '~' : ''}${formatCop(line.amount)}',
+          style: context.text.titleSmall?.copyWith(fontFeatures: tabularFigures),
+        ),
       ]),
-      subtitle: Text(line.reason, style: const TextStyle(fontSize: 12)),
+      subtitle: Padding(padding: const EdgeInsets.only(top: 2), child: Text(line.reason)),
     );
   }
 }

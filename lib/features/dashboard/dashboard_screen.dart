@@ -6,6 +6,7 @@ import 'package:gastos_hormiga/core/money.dart';
 import 'package:gastos_hormiga/data/database.dart';
 import 'package:gastos_hormiga/domain/finance.dart';
 import 'package:gastos_hormiga/features/accounts/accounts_sheet.dart';
+import 'package:gastos_hormiga/features/appearance/appearance.dart';
 import 'package:gastos_hormiga/features/budget/budget_screen.dart';
 import 'package:gastos_hormiga/features/categories/categories_sheet.dart';
 import 'package:gastos_hormiga/features/dashboard/widgets/budget_card.dart';
@@ -18,6 +19,7 @@ import 'package:gastos_hormiga/features/roast/roast_settings_dialog.dart';
 import 'package:gastos_hormiga/features/wizard/wizard_screen.dart';
 import 'package:gastos_hormiga/shared/guard.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -60,17 +62,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Billetera y Gastos', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: AppColors.mint,
-        centerTitle: true,
+        title: const Text('Billetera y Gastos'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.category, color: Colors.black87),
+            icon: const Icon(Icons.category_outlined),
             tooltip: 'Categorías',
             onPressed: () => showCategoriesManager(context),
           ),
           IconButton(
-            icon: const Icon(Icons.account_balance_wallet, color: Colors.black87),
+            icon: const Icon(Icons.account_balance_wallet_outlined),
             tooltip: 'Cuentas',
             onPressed: () => showAccountsManager(context),
           ),
@@ -79,53 +79,57 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             onReview: () => _push(ReviewScreen(month: _mesParaCierre())),
             onBudget: () => _push(const BudgetScreen()),
             onRoastSettings: () => showDialog<void>(context: context, builder: (_) => const RoastSettingsDialog()),
+            onAppearance: () => showDialog<void>(context: context, builder: (_) => const AppearanceDialog()),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: ListView(
         key: const Key('dashboard-list'),
-        padding: const EdgeInsets.only(bottom: 80),
+        padding: const EdgeInsets.only(bottom: 96),
         children: [
-          _BalanceHeader(total: totalBalance, accounts: accounts, balances: balances),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: _BalanceCard(total: totalBalance, accounts: accounts, balances: balances),
+          ),
           _MonthSelector(month: month),
-          MonthSummaryRow(summary: summary),
-          ReviewCard(onOpen: (m) => _push(ReviewScreen(month: m))),
-          BudgetCard(
-            onOpenBudget: () => _push(const BudgetScreen()),
-            onOpenWizard: () => _push(const WizardScreen()),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(height: 130, child: ExpenseTypeChart(summary: summary)),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Historial', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                MonthSummaryRow(summary: summary),
+                ReviewCard(onOpen: (m) => _push(ReviewScreen(month: m))),
+                BudgetCard(
+                  onOpenBudget: () => _push(const BudgetScreen()),
+                  onOpenWizard: () => _push(const WizardScreen()),
+                ),
+                const SizedBox(height: 12),
+                ExpenseTypeChart(summary: summary),
+              ],
             ),
           ),
+          const SectionHeader('Historial'),
           if (monthMovements.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: Text('Sin movimientos este mes', style: TextStyle(color: AppColors.muted))),
-            ),
+            const EmptyState(icon: Icons.receipt_long_outlined, message: 'Sin movimientos este mes'),
           for (final m in monthMovements)
             Dismissible(
               key: ValueKey(m.id),
               direction: DismissDirection.endToStart,
               background: Container(
                 alignment: Alignment.centerRight,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                color: AppColors.danger,
-                child: const Icon(Icons.delete, color: Colors.white),
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                color: context.palette.danger.withValues(alpha: 0.15),
+                child: Icon(Icons.delete_outline, color: context.palette.danger),
               ),
               onDismissed: (_) => _borrarConDeshacer(m),
               child: MovementTile(movement: m, onTap: () => showMovementForm(context, existing: m)),
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: AppColors.mint,
+      floatingActionButton: FloatingActionButton.extended(
         tooltip: 'Registrar movimiento',
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Registrar'),
         onPressed: () {
           if (accounts.isEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -135,7 +139,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           }
           showMovementForm(context);
         },
-        child: const Icon(Icons.add, color: Colors.black87),
       ),
     );
   }
@@ -177,59 +180,98 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 }
 
 class _MenuButton extends StatelessWidget {
-  const _MenuButton({required this.onWizard, required this.onReview, required this.onBudget, required this.onRoastSettings});
-  final VoidCallback onWizard, onReview, onBudget, onRoastSettings;
+  const _MenuButton({
+    required this.onWizard,
+    required this.onReview,
+    required this.onBudget,
+    required this.onRoastSettings,
+    required this.onAppearance,
+  });
+  final VoidCallback onWizard, onReview, onBudget, onRoastSettings, onAppearance;
 
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<VoidCallback>(
       tooltip: 'Más opciones',
+      icon: const Icon(Icons.more_horiz_rounded),
       onSelected: (action) => action(),
       itemBuilder: (_) => [
-        _item(onWizard, Icons.auto_awesome, 'Armar presupuesto'),
-        _item(onReview, Icons.fact_check, 'Cierre de mes'),
-        _item(onBudget, Icons.pie_chart, 'Presupuesto'),
-        _item(onRoastSettings, Icons.emoji_emotions, 'Comentarios graciosos'),
+        _item(onWizard, Icons.auto_awesome_outlined, 'Armar presupuesto'),
+        _item(onReview, Icons.fact_check_outlined, 'Cierre de mes'),
+        _item(onBudget, Icons.donut_large_outlined, 'Presupuesto'),
+        const PopupMenuDivider(),
+        _item(onRoastSettings, Icons.emoji_emotions_outlined, 'Comentarios graciosos'),
+        _item(onAppearance, Icons.contrast_rounded, 'Apariencia'),
       ],
     );
   }
 
-  PopupMenuItem<VoidCallback> _item(VoidCallback action, IconData icon, String label) =>
-      PopupMenuItem(value: action, child: ListTile(leading: Icon(icon), title: Text(label)));
+  PopupMenuItem<VoidCallback> _item(VoidCallback action, IconData icon, String label) => PopupMenuItem(
+        value: action,
+        child: Row(children: [
+          Icon(icon, size: 20),
+          const SizedBox(width: 12),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        ]),
+      );
 }
 
-class _BalanceHeader extends StatelessWidget {
-  const _BalanceHeader({required this.total, required this.accounts, required this.balances});
+/// Tarjeta principal: saldo total y saldo por cuenta.
+class _BalanceCard extends StatelessWidget {
+  const _BalanceCard({required this.total, required this.accounts, required this.balances});
   final int total;
   final List<Account> accounts;
   final Map<int, int> balances;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      color: AppColors.mint.withValues(alpha: 0.3),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        gradient: LinearGradient(
+          colors: [p.heroStart, p.heroEnd],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Saldo Total Disponible', style: TextStyle(fontSize: 16)),
-          Text(formatCop(total), style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final acc in accounts)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: Chip(
-                      backgroundColor: Colors.white,
-                      label: Text('${acc.name}: ${formatCop(balances[acc.id] ?? 0)}'),
-                    ),
-                  ),
-              ],
+          Text('Saldo Total Disponible', style: context.text.labelLarge?.copyWith(color: p.onHero.withValues(alpha: 0.8))),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              formatCop(total),
+              style: context.text.displaySmall?.copyWith(color: p.onHero, fontFeatures: tabularFigures),
             ),
           ),
+          if (accounts.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final acc in accounts)
+                    Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: p.onHero.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Text(
+                        '${acc.name} · ${formatCop(balances[acc.id] ?? 0)}',
+                        style: context.text.labelMedium?.copyWith(color: p.onHero, fontFeatures: tabularFigures),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -243,13 +285,24 @@ class _MonthSelector extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(selectedMonthProvider.notifier);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        IconButton(icon: const Icon(Icons.chevron_left), tooltip: 'Mes anterior', onPressed: notifier.previous),
-        Text('${monthName(month)} ${month.year}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        IconButton(icon: const Icon(Icons.chevron_right), tooltip: 'Mes siguiente', onPressed: notifier.next),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          IconButton(icon: const Icon(Icons.chevron_left_rounded), tooltip: 'Mes anterior', onPressed: notifier.previous),
+          Container(
+            constraints: const BoxConstraints(minWidth: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: context.colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
+            child: Text('${monthName(month)} ${month.year}', textAlign: TextAlign.center, style: context.text.titleSmall),
+          ),
+          IconButton(icon: const Icon(Icons.chevron_right_rounded), tooltip: 'Mes siguiente', onPressed: notifier.next),
+        ],
+      ),
     );
   }
 }

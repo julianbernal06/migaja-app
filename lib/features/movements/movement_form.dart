@@ -12,6 +12,7 @@ import 'package:gastos_hormiga/shared/category_style.dart';
 import 'package:gastos_hormiga/shared/dialogs.dart';
 import 'package:gastos_hormiga/shared/guard.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
 /// Abre el formulario para crear o editar un movimiento.
 ///
@@ -176,145 +177,192 @@ class _MovementFormState extends ConsumerState<MovementForm> {
       MovementKind.transfer => _editing ? 'Editar transferencia' : 'Transferir entre cuentas',
     };
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 16, right: 16, top: 16),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(titulo, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            SegmentedButton<MovementKind>(
-              segments: [
-                const ButtonSegment(value: MovementKind.expense, label: Text('Gasto'), icon: Icon(Icons.remove_circle_outline)),
-                const ButtonSegment(value: MovementKind.income, label: Text('Ingreso'), icon: Icon(Icons.add_circle_outline)),
-                ButtonSegment(
-                  value: MovementKind.transfer,
-                  label: const Text('Mover'),
-                  icon: const Icon(Icons.swap_horiz),
-                  enabled: accounts.length >= 2,
+    final p = context.palette;
+    final label = context.text.labelLarge?.copyWith(color: p.muted);
+
+    return SheetBody(
+      title: titulo,
+      children: [
+        SegmentedButton<MovementKind>(
+          segments: [
+            const ButtonSegment(value: MovementKind.expense, label: Text('Gasto'), icon: Icon(Icons.north_east_rounded)),
+            const ButtonSegment(value: MovementKind.income, label: Text('Ingreso'), icon: Icon(Icons.south_west_rounded)),
+            ButtonSegment(
+              value: MovementKind.transfer,
+              label: const Text('Mover'),
+              icon: const Icon(Icons.swap_horiz_rounded),
+              enabled: accounts.length >= 2,
+            ),
+          ],
+          selected: {_kind},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => setState(() {
+            _kind = s.first;
+            _error = null;
+          }),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _amount,
+          autofocus: !_editing,
+          keyboardType: TextInputType.number,
+          inputFormatters: [CopInputFormatter()],
+          style: context.text.headlineSmall?.copyWith(fontFeatures: tabularFigures),
+          decoration: const InputDecoration(labelText: 'Monto', prefixText: '\$ '),
+        ),
+        fieldGap,
+        TextField(
+          controller: _title,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+            labelText: _kind == MovementKind.expense ? 'Descripción' : 'Nota (opcional)',
+          ),
+        ),
+        fieldGap,
+        _DateField(date: _date, onTap: _pickDate),
+        fieldGap,
+        DropdownButtonFormField<int>(
+          isExpanded: true,
+          key: ValueKey('cuenta-$_kind-$_accountId'),
+          initialValue: _accountId,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          decoration: InputDecoration(
+            labelText: switch (_kind) {
+              MovementKind.expense => 'Descontar de',
+              MovementKind.income => 'Entra a',
+              MovementKind.transfer => 'Sale de',
+            },
+          ),
+          items: [for (final a in accounts) DropdownMenuItem(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis))],
+          onChanged: (v) => setState(() => _accountId = v),
+        ),
+        if (_kind == MovementKind.transfer) ...[
+          fieldGap,
+          DropdownButtonFormField<int>(
+            isExpanded: true,
+            key: ValueKey('destino-$_accountId-$_toAccountId'),
+            initialValue: _toAccountId,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            decoration: const InputDecoration(labelText: 'Llega a'),
+            items: [for (final a in destinos) DropdownMenuItem(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis))],
+            onChanged: (v) => setState(() => _toAccountId = v),
+          ),
+        ],
+        if (_kind == MovementKind.expense) ...[
+          fieldGap,
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  key: ValueKey('categoria-$_categoryId-${categories.length}'),
+                  initialValue: _categoryId,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  decoration: const InputDecoration(labelText: 'Categoría'),
+                  items: [
+                    for (final c in categories)
+                      DropdownMenuItem(
+                        value: c.id,
+                        child: Row(children: [
+                          Icon(iconFor(c.icon), color: Color(c.color), size: 20),
+                          const SizedBox(width: 10),
+                          Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis)),
+                        ]),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _categoryId = v),
                 ),
-              ],
-              selected: {_kind},
-              onSelectionChanged: (s) => setState(() {
-                _kind = s.first;
-                _error = null;
-              }),
-            ),
-            TextField(
-              controller: _amount,
-              autofocus: !_editing,
-              keyboardType: TextInputType.number,
-              inputFormatters: [CopInputFormatter()],
-              decoration: const InputDecoration(labelText: 'Monto', prefixText: '\$ '),
-            ),
-            TextField(
-              controller: _title,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                labelText: _kind == MovementKind.expense ? 'Descripción' : 'Nota (opcional)',
               ),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.calendar_today),
-              title: Text(formatDate(_date)),
-              subtitle: const Text('Fecha'),
-              trailing: const Icon(Icons.edit),
-              onTap: _pickDate,
-            ),
-            DropdownButtonFormField<int>(
-              isExpanded: true,
-              key: ValueKey('cuenta-$_kind-$_accountId'),
-              initialValue: _accountId,
-              decoration: InputDecoration(
-                labelText: switch (_kind) {
-                  MovementKind.expense => 'Descontar de',
-                  MovementKind.income => 'Entra a',
-                  MovementKind.transfer => 'Sale de',
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Nueva categoría',
+                icon: const Icon(Icons.add_rounded),
+                onPressed: () async {
+                  final id = await showCategoryEditor(context);
+                  if (id != null && mounted) setState(() => _categoryId = id);
                 },
               ),
-              items: [for (final a in accounts) DropdownMenuItem(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis))],
-              onChanged: (v) => setState(() => _accountId = v),
-            ),
-            if (_kind == MovementKind.transfer)
-              DropdownButtonFormField<int>(
-                isExpanded: true,
-                key: ValueKey('destino-$_accountId-$_toAccountId'),
-                initialValue: _toAccountId,
-                decoration: const InputDecoration(labelText: 'Llega a'),
-                items: [for (final a in destinos) DropdownMenuItem(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis))],
-                onChanged: (v) => setState(() => _toAccountId = v),
-              ),
-            if (_kind == MovementKind.expense) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      isExpanded: true,
-                      key: ValueKey('categoria-$_categoryId-${categories.length}'),
-                      initialValue: _categoryId,
-                      decoration: const InputDecoration(labelText: 'Categoría'),
-                      items: [
-                        for (final c in categories)
-                          DropdownMenuItem(
-                            value: c.id,
-                            child: Row(children: [
-                              Icon(iconFor(c.icon), color: Color(c.color), size: 20),
-                              const SizedBox(width: 8),
-                              Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis)),
-                            ]),
-                          ),
-                      ],
-                      onChanged: (v) => setState(() => _categoryId = v),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Nueva categoría',
-                    icon: const Icon(Icons.add),
-                    onPressed: () async {
-                      final id = await showCategoryEditor(context);
-                      if (id != null && mounted) setState(() => _categoryId = id);
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SegmentedButton<ExpenseType>(
-                segments: const [
-                  ButtonSegment(value: ExpenseType.fijo, label: Text('Fijo')),
-                  ButtonSegment(value: ExpenseType.variable, label: Text('Variable')),
-                  ButtonSegment(value: ExpenseType.hormiga, label: Text('Hormiga')),
-                ],
-                selected: {_expenseType},
-                onSelectionChanged: (s) => setState(() => _expenseType = s.first),
-              ),
             ],
-            if (_kind == MovementKind.income) ...[
-              const SizedBox(height: 12),
-              SegmentedButton<IncomeKind>(
-                segments: const [
-                  ButtonSegment(value: IncomeKind.nomina, label: Text('Nómina'), icon: Icon(Icons.work)),
-                  ButtonSegment(value: IncomeKind.extra, label: Text('Extra'), icon: Icon(Icons.bolt)),
-                ],
-                selected: {_incomeKind},
-                onSelectionChanged: (s) => setState(() => _incomeKind = s.first),
-              ),
+          ),
+          const SizedBox(height: 16),
+          Text('Tipo de gasto', style: label),
+          const SizedBox(height: 8),
+          SegmentedButton<ExpenseType>(
+            segments: const [
+              ButtonSegment(value: ExpenseType.fijo, label: Text('Fijo')),
+              ButtonSegment(value: ExpenseType.variable, label: Text('Variable')),
+              ButtonSegment(value: ExpenseType.hormiga, label: Text('Hormiga')),
             ],
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            selected: {_expenseType},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() => _expenseType = s.first),
+          ),
+        ],
+        if (_kind == MovementKind.income) ...[
+          const SizedBox(height: 16),
+          Text('Origen', style: label),
+          const SizedBox(height: 8),
+          SegmentedButton<IncomeKind>(
+            segments: const [
+              ButtonSegment(value: IncomeKind.nomina, label: Text('Nómina'), icon: Icon(Icons.work_outline_rounded)),
+              ButtonSegment(value: IncomeKind.extra, label: Text('Extra'), icon: Icon(Icons.bolt_rounded)),
+            ],
+            selected: {_incomeKind},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() => _incomeKind = s.first),
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 16),
+          InfoBanner(
+            color: context.colors.error,
+            icon: Icons.error_outline_rounded,
+            child: Text(_error!, style: TextStyle(color: context.colors.error)),
+          ),
+        ],
+        const SizedBox(height: 20),
+        FilledButton(
+          style: primaryButtonStyle,
+          onPressed: _save,
+          child: Text(_editing ? 'Guardar cambios' : 'Guardar'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Fecha del movimiento, con el mismo aspecto que los demás campos.
+class _DateField extends StatelessWidget {
+  const _DateField({required this.date, required this.onTap});
+  final DateTime date;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.colors.surfaceContainer,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Icon(Icons.calendar_today_outlined, size: 20, color: context.palette.muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Fecha', style: context.text.bodySmall?.copyWith(color: context.palette.muted)),
+                    Text(formatDate(date), style: context.text.bodyLarge),
+                  ],
+                ),
               ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              style: primaryButtonStyle,
-              onPressed: _save,
-              child: Text(_editing ? 'Guardar cambios' : 'Guardar', style: const TextStyle(color: Colors.black87)),
-            ),
-            const SizedBox(height: 16),
-          ],
+              Icon(Icons.edit_outlined, size: 18, color: context.palette.muted),
+            ],
+          ),
         ),
       ),
     );

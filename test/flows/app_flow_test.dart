@@ -59,8 +59,9 @@ void main() {
     await tester.scrollUntilVisible(find.text('Tinto'), 200, scrollable: lista);
     expect(find.text('Tinto'), findsOneWidget);
     expect(find.text('-\$3.500'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Ahora no'), -200, scrollable: lista);
+    await tester.scrollUntilVisible(find.text('\$96.500'), -200, scrollable: lista);
     expect(find.text('\$96.500'), findsOneWidget); // saldo total
+    await tester.scrollUntilVisible(find.text('Ahora no'), 200, scrollable: lista);
 
     // Posponer el asistente: queda la tarjeta para poner topes a mano
     await tester.tap(find.text('Ahora no'));

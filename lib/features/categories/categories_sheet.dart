@@ -6,6 +6,7 @@ import 'package:gastos_hormiga/shared/category_style.dart';
 import 'package:gastos_hormiga/shared/dialogs.dart';
 import 'package:gastos_hormiga/shared/guard.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
 /// Lista de categorías con opciones para crear, editar y quitar.
 Future<void> showCategoriesManager(BuildContext context) {
@@ -28,45 +29,37 @@ class _CategoriesSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(categoriesProvider).value ?? const <ExpenseCategory>[];
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Mis Categorías', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final c in categories)
-                    ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: Color(c.color).withValues(alpha: 0.2),
-                        child: Icon(iconFor(c.icon), color: Color(c.color)),
-                      ),
-                      title: Text(c.name),
-                      onTap: () => showCategoryEditor(context, existing: c),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                        tooltip: 'Quitar categoría',
-                        onPressed: () => _quitar(context, ref, c),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const Divider(height: 30),
-            ElevatedButton.icon(
-              style: primaryButtonStyle,
-              icon: const Icon(Icons.add, color: Colors.black87),
-              label: const Text('Nueva Categoría', style: TextStyle(color: Colors.black87)),
-              onPressed: () => showCategoryEditor(context),
-            ),
-          ],
+    return SheetBody(
+      title: 'Mis Categorías',
+      children: [
+        Card(
+          child: Column(
+            children: [
+              for (final (i, c) in categories.indexed) ...[
+                if (i > 0) const Divider(indent: 72),
+                ListTile(
+                  contentPadding: const EdgeInsets.only(left: 16, right: 4),
+                  leading: IconBadge(iconFor(c.icon), color: Color(c.color)),
+                  title: Text(c.name),
+                  onTap: () => showCategoryEditor(context, existing: c),
+                  trailing: IconButton(
+                    icon: Icon(Icons.delete_outline_rounded, color: context.palette.danger),
+                    tooltip: 'Quitar categoría',
+                    onPressed: () => _quitar(context, ref, c),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          style: primaryButtonStyle,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Nueva Categoría'),
+          onPressed: () => showCategoryEditor(context),
+        ),
+      ],
     );
   }
 
@@ -131,8 +124,16 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final color = Color(_color);
+    final label = context.text.labelLarge?.copyWith(color: context.palette.muted);
     return AlertDialog(
-      title: Text(widget.existing == null ? 'Nueva categoría' : 'Editar categoría'),
+      title: Row(
+        children: [
+          IconBadge(iconFor(_icon), color: color, size: 36),
+          const SizedBox(width: 12),
+          Expanded(child: Text(widget.existing == null ? 'Nueva categoría' : 'Editar categoría')),
+        ],
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -145,7 +146,7 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
               maxLength: 40,
               decoration: InputDecoration(labelText: 'Nombre (ej. Gimnasio)', errorText: _error),
             ),
-            const Text('Ícono'),
+            Text('Ícono', style: label),
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
@@ -154,26 +155,26 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
                 for (final entry in categoryIcons.entries)
                   _Choice(
                     selected: entry.key == _icon,
-                    color: Color(_color),
+                    color: color,
                     onTap: () => setState(() => _icon = entry.key),
-                    child: Icon(entry.value, color: entry.key == _icon ? Colors.white : Color(_color), size: 20),
+                    child: Icon(entry.value, color: entry.key == _icon ? Colors.white : color, size: 20),
                   ),
               ],
             ),
             const SizedBox(height: 16),
-            const Text('Color'),
+            Text('Color', style: label),
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final color in categoryColors)
+                for (final c in categoryColors)
                   _Choice(
-                    selected: color == _color,
-                    color: Color(color),
+                    selected: c == _color,
+                    color: Color(c),
                     filled: true,
-                    onTap: () => setState(() => _color = color),
-                    child: color == _color ? const Icon(Icons.check, color: Colors.white, size: 18) : const SizedBox(),
+                    onTap: () => setState(() => _color = c),
+                    child: c == _color ? const Icon(Icons.check_rounded, color: Colors.white, size: 18) : const SizedBox(),
                   ),
               ],
             ),
@@ -200,14 +201,15 @@ class _Choice extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: Container(
-        width: 38,
-        height: 38,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: filled || selected ? color : color.withValues(alpha: 0.12),
-          border: selected ? Border.all(color: Colors.black87, width: 2) : null,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          color: filled || selected ? color : color.withValues(alpha: 0.14),
+          border: selected ? Border.all(color: context.colors.onSurface, width: 2) : null,
         ),
         child: Center(child: child),
       ),

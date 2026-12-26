@@ -9,6 +9,7 @@ import 'package:gastos_hormiga/features/budget/budget_providers.dart';
 import 'package:gastos_hormiga/shared/category_style.dart';
 import 'package:gastos_hormiga/shared/guard.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
 /// Pantalla con los topes del mes y cómo van.
 class BudgetScreen extends ConsumerWidget {
@@ -29,56 +30,75 @@ class BudgetScreen extends ConsumerWidget {
         .where((m) => m.expenseType == ExpenseType.hormiga)
         .fold(0, (s, m) => s + m.amount);
 
+    final p = context.palette;
+    void editarHormiga() => _editar(context, ref,
+        expenseType: ExpenseType.hormiga, actual: hormiga?.limit, nombre: 'gastos hormiga');
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Presupuesto de ${meses[month.month - 1]}'),
-        backgroundColor: AppColors.mint,
-      ),
+      appBar: AppBar(title: Text('Presupuesto de ${meses[month.month - 1]}')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
           if (overview.hasBudgets) _Resumen(overview: overview),
-          const _Seccion('Tope de antojos'),
-          hormiga != null
-              ? _BudgetTile(
-                  status: hormiga,
-                  icon: Icons.warning_amber_rounded,
-                  color: Colors.orange,
-                  name: 'Gastos hormiga',
-                  onTap: () => _editar(context, ref, expenseType: ExpenseType.hormiga, actual: hormiga.limit, nombre: 'gastos hormiga'),
-                )
-              : ListTile(
-                  leading: const Icon(Icons.warning_amber_rounded, color: Colors.orange),
-                  title: const Text('Gastos hormiga'),
-                  subtitle: Text('Sin tope • llevas ${formatCop(hormigaGastado)}'),
-                  trailing: const Icon(Icons.add),
-                  onTap: () => _editar(context, ref, expenseType: ExpenseType.hormiga, nombre: 'gastos hormiga'),
-                ),
-          const _Seccion('Por categoría'),
-          for (final s in conTope)
-            _BudgetTile(
-              status: s,
-              icon: iconFor(s.category?.icon ?? 'otro'),
-              color: Color(s.category?.color ?? 0xFF78909C),
-              name: s.category?.name ?? 'Categoría',
-              onTap: () => _editar(context, ref, categoryId: s.budget.categoryId, actual: s.limit, nombre: s.category?.name ?? ''),
+          const SectionHeader('Tope de antojos', padding: EdgeInsets.fromLTRB(4, 20, 4, 8)),
+          Card(
+            child: hormiga != null
+                ? _BudgetTile(
+                    status: hormiga,
+                    icon: Icons.local_cafe_outlined,
+                    color: p.hormiga,
+                    name: 'Gastos hormiga',
+                    onTap: editarHormiga,
+                  )
+                : ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    leading: IconBadge(Icons.local_cafe_outlined, color: p.hormiga),
+                    title: const Text('Gastos hormiga'),
+                    subtitle: Text('Sin tope • llevas ${formatCop(hormigaGastado)}'),
+                    trailing: const Icon(Icons.add_rounded),
+                    onTap: editarHormiga,
+                  ),
+          ),
+          if (conTope.isNotEmpty) ...[
+            const SectionHeader('Por categoría', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
+            Card(
+              child: Column(children: [
+                for (final (i, s) in conTope.indexed) ...[
+                  if (i > 0) const Divider(indent: 72),
+                  _BudgetTile(
+                    status: s,
+                    icon: iconFor(s.category?.icon ?? 'otro'),
+                    color: Color(s.category?.color ?? 0xFF78909C),
+                    name: s.category?.name ?? 'Categoría',
+                    onTap: () =>
+                        _editar(context, ref, categoryId: s.budget.categoryId, actual: s.limit, nombre: s.category?.name ?? ''),
+                  ),
+                ],
+              ]),
             ),
-          if (sinTope.isNotEmpty) ...[
-            const _Seccion('Sin tope'),
-            for (final c in sinTope)
-              ListTile(
-                leading: Icon(iconFor(c.icon), color: Color(c.color)),
-                title: Text(c.name),
-                trailing: const Icon(Icons.add),
-                onTap: () => _editar(context, ref, categoryId: c.id, nombre: c.name),
-              ),
           ],
-          const Padding(
-            padding: EdgeInsets.all(16),
+          if (sinTope.isNotEmpty) ...[
+            const SectionHeader('Sin tope', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
+            Card(
+              child: Column(children: [
+                for (final (i, c) in sinTope.indexed) ...[
+                  if (i > 0) const Divider(indent: 72),
+                  ListTile(
+                    leading: IconBadge(iconFor(c.icon), color: Color(c.color)),
+                    title: Text(c.name),
+                    trailing: const Icon(Icons.add_rounded),
+                    onTap: () => _editar(context, ref, categoryId: c.id, nombre: c.name),
+                  ),
+                ],
+              ]),
+            ),
+          ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 20, 4, 0),
             child: Text(
               'Los topes se repiten cada mes. El de antojos cuenta todo gasto marcado como Hormiga, '
               'sea de la categoría que sea.',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
+              style: context.text.bodySmall?.copyWith(color: p.muted),
             ),
           ),
         ],
@@ -107,44 +127,35 @@ class _Resumen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final ratio = overview.limit == 0 ? 0.0 : overview.spent / overview.limit;
     return Card(
-      margin: const EdgeInsets.all(16),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${formatCop(overview.spent)} de ${formatCop(overview.limit)}',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: ratio.clamp(0, 1),
-              minHeight: 10,
-              borderRadius: BorderRadius.circular(5),
-              color: budgetColor(ratio),
+            Text('Gastado del presupuesto', style: context.text.labelLarge?.copyWith(color: p.muted)),
+            const SizedBox(height: 4),
+            Text(
+              '${formatCop(overview.spent)} de ${formatCop(overview.limit)}',
+              style: context.text.headlineSmall?.copyWith(fontFeatures: tabularFigures),
             ),
-            const SizedBox(height: 8),
-            Text(overview.remaining >= 0
-                ? 'Te quedan ${formatCop(overview.remaining)}'
-                    '${overview.daysLeft > 0 ? ' para ${overview.daysLeft} días (${formatCop(overview.perDay)} al día)' : ''}'
-                : 'Te pasaste por ${formatCop(-overview.remaining)}'),
+            const SizedBox(height: 14),
+            BudgetBar(ratio: ratio, height: 10),
+            const SizedBox(height: 10),
+            Text(
+              overview.remaining >= 0
+                  ? 'Te quedan ${formatCop(overview.remaining)}'
+                      '${overview.daysLeft > 0 ? ' para ${overview.daysLeft} días (${formatCop(overview.perDay)} al día)' : ''}'
+                  : 'Te pasaste por ${formatCop(-overview.remaining)}',
+              style: context.text.bodyMedium?.copyWith(color: overview.remaining >= 0 ? p.muted : p.danger),
+            ),
           ],
         ),
       ),
     );
   }
-}
-
-class _Seccion extends StatelessWidget {
-  const _Seccion(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-      );
 }
 
 class _BudgetTile extends StatelessWidget {
@@ -158,28 +169,36 @@ class _BudgetTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = status;
-    return ListTile(
+    final p = context.palette;
+    return InkWell(
       onTap: onTap,
-      leading: Icon(icon, color: color),
-      title: Row(
-        children: [
-          Expanded(child: Text(name)),
-          Text('${formatCop(s.spent)} / ${formatCop(s.limit)}', style: const TextStyle(fontSize: 13)),
-        ],
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Row(
           children: [
-            LinearProgressIndicator(
-              value: s.ratio.clamp(0, 1),
-              minHeight: 6,
-              borderRadius: BorderRadius.circular(3),
-              color: budgetColor(s.ratio),
+            IconBadge(icon, color: color),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Expanded(child: Text(name, style: context.text.titleSmall)),
+                    Text(
+                      '${formatCop(s.spent)} / ${formatCop(s.limit)}',
+                      style: context.text.bodySmall?.copyWith(color: p.muted, fontFeatures: tabularFigures),
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
+                  BudgetBar(ratio: s.ratio, height: 6),
+                  const SizedBox(height: 6),
+                  Text(
+                    s.remaining >= 0 ? 'Quedan ${formatCop(s.remaining)}' : 'Te pasaste por ${formatCop(-s.remaining)}',
+                    style: context.text.bodySmall?.copyWith(color: s.remaining >= 0 ? p.muted : p.danger),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 4),
-            Text(s.remaining >= 0 ? 'Quedan ${formatCop(s.remaining)}' : 'Te pasaste por ${formatCop(-s.remaining)}'),
           ],
         ),
       ),
@@ -217,11 +236,13 @@ class _BudgetDialogState extends State<_BudgetDialog> {
         inputFormatters: [CopInputFormatter()],
         decoration: const InputDecoration(labelText: 'Monto al mes', prefixText: '\$ '),
       ),
+      actionsOverflowButtonSpacing: 4,
       actions: [
         if (widget.actual != null)
           TextButton(
             onPressed: () => Navigator.pop(context, 0),
-            child: const Text('Quitar tope', style: TextStyle(color: Colors.red)),
+            style: TextButton.styleFrom(foregroundColor: context.palette.danger),
+            child: const Text('Quitar tope'),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
         FilledButton(

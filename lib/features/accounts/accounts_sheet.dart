@@ -7,6 +7,7 @@ import 'package:gastos_hormiga/features/movements/movement_form.dart';
 import 'package:gastos_hormiga/shared/dialogs.dart';
 import 'package:gastos_hormiga/shared/guard.dart';
 import 'package:gastos_hormiga/shared/theme.dart';
+import 'package:gastos_hormiga/shared/widgets.dart';
 
 /// Lista de cuentas. [rootContext] es el del dashboard: se usa para abrir
 /// otras hojas después de cerrar esta.
@@ -26,64 +27,57 @@ class _AccountsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
     final balances = ref.watch(balancesProvider);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Mis Cuentas', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            if (accounts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('No hay cuentas creadas aún.', style: TextStyle(color: Colors.grey)),
-              )
-            else
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final cuenta in accounts)
-                      Card(
-                        elevation: 1,
-                        child: ListTile(
-                          leading: const Icon(Icons.account_balance, color: Colors.blueGrey),
-                          title: Text(cuenta.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('Saldo: ${formatCop(balances[cuenta.id] ?? 0)}'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.add_circle, color: Colors.green),
-                                tooltip: 'Agregar dinero',
-                                onPressed: () {
-                                  Navigator.pop(context);
-                                  showMovementForm(rootContext, initialKind: MovementKind.income, initialAccountId: cuenta.id);
-                                },
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.delete, color: Colors.redAccent),
-                                tooltip: 'Quitar cuenta',
-                                onPressed: () => _quitar(context, ref, cuenta, balances[cuenta.id] ?? 0),
-                              ),
-                            ],
-                          ),
+    final p = context.palette;
+    return SheetBody(
+      title: 'Mis Cuentas',
+      children: [
+        if (accounts.isEmpty)
+          const EmptyState(icon: Icons.account_balance_wallet_outlined, message: 'No hay cuentas creadas aún.')
+        else
+          Card(
+            child: Column(
+              children: [
+                for (final (i, cuenta) in accounts.indexed) ...[
+                  if (i > 0) const Divider(indent: 72),
+                  ListTile(
+                    contentPadding: const EdgeInsets.only(left: 16, right: 4, top: 4, bottom: 4),
+                    leading: IconBadge(Icons.account_balance_outlined, color: context.colors.primary),
+                    title: Text(cuenta.name, style: context.text.titleSmall),
+                    subtitle: Text(
+                      'Saldo: ${formatCop(balances[cuenta.id] ?? 0)}',
+                      style: context.text.bodySmall?.copyWith(color: p.muted, fontFeatures: tabularFigures),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: Icon(Icons.add_circle_outline_rounded, color: p.income),
+                          tooltip: 'Agregar dinero',
+                          onPressed: () {
+                            Navigator.pop(context);
+                            showMovementForm(rootContext, initialKind: MovementKind.income, initialAccountId: cuenta.id);
+                          },
                         ),
-                      ),
-                  ],
-                ),
-              ),
-            const Divider(height: 30),
-            ElevatedButton.icon(
-              style: primaryButtonStyle,
-              icon: const Icon(Icons.add, color: Colors.black87),
-              label: const Text('Crear Nueva Cuenta', style: TextStyle(color: Colors.black87)),
-              onPressed: () => showDialog<void>(context: context, builder: (_) => const _NewAccountDialog()),
+                        IconButton(
+                          icon: Icon(Icons.delete_outline_rounded, color: p.danger),
+                          tooltip: 'Quitar cuenta',
+                          onPressed: () => _quitar(context, ref, cuenta, balances[cuenta.id] ?? 0),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          style: primaryButtonStyle,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Crear Nueva Cuenta'),
+          onPressed: () => showDialog<void>(context: context, builder: (_) => const _NewAccountDialog()),
         ),
-      ),
+      ],
     );
   }
 
@@ -144,6 +138,7 @@ class _NewAccountDialogState extends ConsumerState<_NewAccountDialog> {
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(labelText: 'Nombre (ej. Nequi)', errorText: _error),
           ),
+          fieldGap,
           TextField(
             controller: _balance,
             keyboardType: TextInputType.number,

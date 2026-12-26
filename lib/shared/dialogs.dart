@@ -6,8 +6,7 @@ import 'package:gastos_hormiga/shared/theme.dart';
 void showRoast(ScaffoldMessengerState messenger, String text) {
   messenger.clearSnackBars();
   messenger.showSnackBar(SnackBar(
-    content: Text(text, style: const TextStyle(fontSize: 15)),
-    behavior: SnackBarBehavior.floating,
+    content: Text(text, style: const TextStyle(fontSize: 15, height: 1.3)),
     duration: const Duration(seconds: 6),
     showCloseIcon: true,
   ));
@@ -67,9 +66,13 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
       content: Text(message),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-        TextButton(
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: dialogContext.palette.danger,
+            foregroundColor: dialogContext.colors.surface,
+          ),
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text(action, style: const TextStyle(color: AppColors.danger)),
+          child: Text(action),
         ),
       ],
     ),
